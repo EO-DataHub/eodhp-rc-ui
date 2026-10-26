@@ -121,7 +121,7 @@ function withStaticOnlyFields(
   staticRender: BaseStacRender | undefined,
 ): BaseStacRender {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { auth, quicklook_georeference, ...stacRender } = render
+  const { auth, quicklook_georeference, isFallback, ...stacRender } = render
   return {
     ...stacRender,
     ...(staticRender?.auth !== undefined && { auth: staticRender.auth }),
@@ -129,6 +129,35 @@ function withStaticOnlyFields(
       quicklook_georeference: staticRender.quicklook_georeference,
     }),
   }
+}
+
+/**
+ * The render used when a collection and its items define none. Each item is drawn from its
+ * first COG asset with the tiler's default styling.
+ */
+export const FALLBACK_RENDER: StacRender = {
+  id: 'default',
+  title: 'Default visualization',
+  assets: [],
+  isFallback: true,
+}
+
+/**
+ * Returns the asset the fallback render draws: the first COG data asset, then the first COG,
+ * then the first GeoTIFF data asset, then the first GeoTIFF.
+ */
+export function getFallbackAsset(item: Item): string | undefined {
+  const tiffs = Object.entries(item.assets ?? {}).filter(([, asset]) =>
+    asset.type?.includes('image/tiff'),
+  )
+  const isCog = (type?: string) => !!type?.includes('cloud-optimized')
+  const isData = (roles?: string[]) => !!roles?.includes('data')
+  const match =
+    tiffs.find(([, asset]) => isCog(asset.type) && isData(asset.roles)) ??
+    tiffs.find(([, asset]) => isCog(asset.type)) ??
+    tiffs.find(([, asset]) => isData(asset.roles)) ??
+    tiffs[0]
+  return match?.[0]
 }
 
 /**
@@ -216,14 +245,24 @@ function toTilerBandParams(
   }
 }
 
+// Render fields used only by the UI, never sent to the tiler
+const CLIENT_ONLY_RENDER_FIELDS = [
+  'auth',
+  'quicklook_georeference',
+  'minmax_zoom',
+  'tilematrixsets',
+  'isFallback',
+]
+
 export const resolveTilesUrl = (
   item: Item,
   selectedRender: StacRender | undefined,
 ): string | undefined => {
-  const render = resolveItemRender(item, selectedRender)
-  if (!render) return undefined
-  // TiTiler draws nothing without assets, and answers every tile with 400. PLACEHOLDER_RENDER
-  // has none.
+  const itemRender = resolveItemRender(item, selectedRender)
+  const fallbackAsset = itemRender?.isFallback ? getFallbackAsset(item) : undefined
+  if (!itemRender || (itemRender.isFallback && !fallbackAsset)) return undefined
+  const render = fallbackAsset ? { ...itemRender, assets: [fallbackAsset] } : itemRender
+  // TiTiler draws nothing without assets, and answers every tile with 400
   if (!render.assets?.length) return undefined
 
   let tilerUrl = undefined
@@ -244,9 +283,9 @@ export const resolveTilesUrl = (
   } as { url: string; rescale?: string[]; colormap?: string }
 
   if (render) {
-    // Exclude client-side only properties from query params
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { auth, quicklook_georeference, minmax_zoom, tilematrixsets, ...renderParams } = render
+    const renderParams = Object.fromEntries(
+      Object.entries(render).filter(([key]) => !CLIENT_ONLY_RENDER_FIELDS.includes(key)),
+    )
     queryParams = {
       ...queryParams,
       ...renderParams,
@@ -381,19 +420,9 @@ export function isRequesterPaysCollection(
 }
 
 /**
- * The render to use when a collection has none: it has no assets, so it draws no tiles.
- * It gives the item finder a render to select and pin by.
- */
-export const PLACEHOLDER_RENDER: StacRender = {
-  id: 'default',
-  title: 'Default visualization',
-  assets: [],
-}
-
-/**
  * The collection's render with id `renderId`, from the application's configuration and the
  * collection's own `renders`. Without a match, the collection's first render, or
- * PLACEHOLDER_RENDER if it has none.
+ * FALLBACK_RENDER if it has none.
  */
 export function getDefaultCollectionRender(
   collection: Pick<Collection, 'id' | 'renders'>,
@@ -406,5 +435,5 @@ export function getDefaultCollectionRender(
     const match = options.find((option) => option.id === renderId)
     if (match) return match
   }
-  return options.length > 0 ? options[0] : PLACEHOLDER_RENDER
+  return options.length > 0 ? options[0] : FALLBACK_RENDER
 }
