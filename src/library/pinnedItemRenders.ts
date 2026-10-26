@@ -31,7 +31,7 @@ export function refreshPinnedItems(items: Item[]): Item[] {
       ...item,
       pinId,
       render,
-      tilesUrl: resolveTilesUrl(item, render, isUserCollection) ?? '',
+      tilesUrl: resolveTilesUrl(item, render) ?? '',
     })
   }
   return refreshed
