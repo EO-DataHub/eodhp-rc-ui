@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import { PLACEHOLDER_RENDER, resolveTilesUrl } from './collectionRenderingConfig'
+import { FALLBACK_RENDER, resolveTilesUrl } from './collectionRenderingConfig'
 import { getPinnedItemId, refreshPinnedItems } from './pinnedItemRenders'
 import type { Item, StacRender } from '@/types'
+
+/** The render saved with pins made before a collection had renders. It had no assets. */
+const PLACEHOLDER_RENDER: StacRender = { id: 'default', title: 'Default visualization', assets: [] }
 
 const STALE_TILES_URL = 'https://titiler.example/stac/tiles/WebMercatorQuad/6/33/22@1x?id=default'
 
@@ -40,9 +43,9 @@ describe('refreshPinnedItems', () => {
     expect(item.tilesUrl).toBe('')
   })
 
-  test('keeps the placeholder, with no tiles, for a collection that still has no renders', () => {
+  test('gives the fallback render, with no tiles without a GeoTIFF, to a collection that still has no renders', () => {
     const [item] = refreshPinnedItems([pinned('not-configured', PLACEHOLDER_RENDER)])
-    expect(item.render).toEqual(PLACEHOLDER_RENDER)
+    expect(item.render).toEqual(FALLBACK_RENDER)
     expect(item.tilesUrl).toBe('')
   })
 
