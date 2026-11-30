@@ -10,6 +10,7 @@ import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
 
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { loadMaplibre } from '@/library/maplibreLib'
 
 import PinnedItemsLayer from './layers/PinnedItems'
 import QueryItemsLayer from './layers/QueryItems'
@@ -250,6 +251,7 @@ export const Map = () => {
   return (
     <>
       <Maplibre
+        mapLib={loadMaplibre()}
         initialViewState={viewState}
         mapStyle={MAP_STYLE}
         ref={mapRef}

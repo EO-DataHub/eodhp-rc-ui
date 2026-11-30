@@ -1,6 +1,7 @@
 import React, { useCallback, useRef } from 'react'
 import { Box } from '@radix-ui/themes'
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
+import { loadMaplibre } from '@/library/maplibreLib'
 import { Item } from '@/types'
 import { AOILayer } from './AoiLayer'
 import type { LngLatLike } from 'maplibre-gl'
@@ -59,6 +60,7 @@ export const ItemMap: React.FC<ItemMapProps> = ({ item, aoiGeojson, providerType
   return (
     <Box height="300px" width="100%">
       <Maplibre
+        mapLib={loadMaplibre()}
         initialViewState={initialViewState}
         mapStyle={MAP_STYLE}
         ref={mapRef}
