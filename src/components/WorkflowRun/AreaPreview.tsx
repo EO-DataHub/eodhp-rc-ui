@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { Flex, Text } from '@radix-ui/themes'
-import { calculateAoiArea } from '@/library/geoUtils'
+import { calculateAoiArea, formatArea } from '@/library/geoUtils'
 import styles from './WorkflowRun.module.scss'
 
 const THUMBNAIL_SIZE = 64
@@ -55,19 +55,10 @@ const outlinePaths = (feature: GeoJSON.Feature): string[] => {
   )
 }
 
-/** The area's size in km², or in hectares below 1 km². */
-const formatAreaSize = (squareKm: number): string => {
-  if (squareKm < 1) {
-    const hectares = squareKm * 100
-    return `${hectares.toLocaleString('en-GB', { maximumFractionDigits: hectares < 10 ? 1 : 0 })} ha`
-  }
-  return `${squareKm.toLocaleString('en-GB', { maximumFractionDigits: squareKm < 100 ? 1 : 0 })} km²`
-}
-
 /** An outline thumbnail of a drawn area, with its size. */
 export const AreaPreview: React.FC<{ area: GeoJSON.Feature }> = ({ area }) => {
   const paths = useMemo(() => outlinePaths(area), [area])
-  const size = useMemo(() => formatAreaSize(calculateAoiArea(area)), [area])
+  const size = useMemo(() => formatArea(calculateAoiArea(area)), [area])
 
   return (
     <Flex gap="3" align="center">
