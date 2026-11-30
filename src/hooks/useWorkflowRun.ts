@@ -41,6 +41,7 @@ import {
   type WorkflowInputs,
 } from '@/library/workflowRunInputs'
 import { runBlockers, runLimits } from '@/library/workflowRunChecks'
+import { MAX_JOBS_PER_RUN } from '@/constants/workflowRunLimits'
 import { MAX_TOTAL_ITEMS, MAX_USER_COLLECTION_ITEMS, useSearchResultsQuery } from './useItemsQuery'
 import { useSavedSet, useSavedSets } from './useSavedSets'
 
@@ -151,7 +152,8 @@ export const useWorkflowRun = ({
       case 'set':
         return chosenSet ? savedSetLaunchItems(chosenSet) : undefined
       case 'results':
-        return results
+        // A run cannot start more jobs than this, so a bigger search runs on its first results
+        return results?.slice(0, MAX_JOBS_PER_RUN)
     }
   }, [source, item, pinnedItems, chosenSet, results])
 
@@ -209,10 +211,12 @@ export const useWorkflowRun = ({
     }
   }
 
-  const sourceNote = (option: RunSource): string | undefined =>
-    option === 'results' && resultsCapped
-      ? `The run uses the first ${resultsCap} results.`
-      : undefined
+  const sourceNote = (option: RunSource): string | undefined => {
+    if (option !== 'results' || !results || results.length <= MAX_JOBS_PER_RUN) return undefined
+    // At the cap, the search may have more results than were loaded
+    const total = resultsCapped ? `${resultsCap}+` : `${results.length}`
+    return `The run uses the first ${MAX_JOBS_PER_RUN} of ${total} results.`
+  }
 
   const halfFilledRange = getUserInputs(inputs).some(
     ([key, def]) => isDateRangeInput(def) && isHalfFilledRange(values[key]),

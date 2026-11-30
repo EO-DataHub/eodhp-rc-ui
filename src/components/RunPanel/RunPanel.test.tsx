@@ -656,19 +656,38 @@ describe('Run form details', () => {
     expect(sourceRadio(panel, /all results/i)).toBeEnabled()
   })
 
-  it('says All results uses only the first results once the results reach the cap', async () => {
-    const capText = new RegExp(`uses the first ${MAX_TOTAL_ITEMS} results`, 'i')
+  it('runs All results on the first results a run can start, and says so', async () => {
+    const capText = /uses the first/i
     const panel = await openForm('results')
     await waitFor(() =>
       expect(reviewLine(panel)).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
     )
     expect(panel).not.toHaveTextContent(capText)
 
-    vi.mocked(searchItems).mockResolvedValue(fanOutItems(MAX_TOTAL_ITEMS, 'S2A_CAP'))
+    // More results than a run can start
+    const overCeiling = MAX_JOBS_PER_RUN + 5
+    vi.mocked(searchItems).mockResolvedValue(fanOutItems(overCeiling, 'S2A_OVER'))
     act(() => {
       dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { limit: 100, cloud: 5 } })
     })
-    await waitFor(() => expect(panel).toHaveTextContent(capText))
+    await waitFor(() =>
+      expect(panel).toHaveTextContent(
+        new RegExp(`uses the first ${MAX_JOBS_PER_RUN} of ${overCeiling} results`, 'i'),
+      ),
+    )
+    expect(reviewLine(panel)).toHaveTextContent(new RegExp(`\\b${MAX_JOBS_PER_RUN} jobs\\b`, 'i'))
+    expect(panel).not.toHaveTextContent(new RegExp(`at most ${MAX_JOBS_PER_RUN} jobs`, 'i'))
+
+    // At the Items tab's cap, the search may have more results than were loaded
+    vi.mocked(searchItems).mockResolvedValue(fanOutItems(MAX_TOTAL_ITEMS, 'S2A_CAP'))
+    act(() => {
+      dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { limit: 100, cloud: 10 } })
+    })
+    await waitFor(() =>
+      expect(panel).toHaveTextContent(
+        new RegExp(`uses the first ${MAX_JOBS_PER_RUN} of ${MAX_TOTAL_ITEMS}\\+ results`, 'i'),
+      ),
+    )
   })
 
   it('submits 4 jobs at once, and the next as each one returns', async () => {
