@@ -68,6 +68,42 @@ describe('refreshPinnedItems', () => {
     expect(item.render?.id).toBe('own')
   })
 
+  test("keeps a render from the item's own renders, for a collection with none", () => {
+    const ndvi = { title: 'NDVI', assets: ['ndvi'], colormap_name: 'rdylgn' }
+    const saved = { id: 'ndvi', ...ndvi }
+    const [item] = refreshPinnedItems([
+      pinned('col_job-1', saved, {
+        properties: { renders: { ndvi } },
+        assets: { ndvi: { href: 'https://example.com/ndvi.tif' } },
+      } as unknown as Partial<Item>),
+    ])
+    expect(item.render?.id).toBe('ndvi')
+    expect(item.pinId).toBe('col_job-1-item-ndvi')
+    expect(item.tilesUrl).toContain('colormap_name=rdylgn')
+  })
+
+  test("prefers the collection's render to an item render with the same id", () => {
+    const own = { id: 'own', title: 'Collection render', assets: ['visual'] }
+    const collectionRef = {
+      id: 'not-configured',
+      renders: { own },
+    } as unknown as Item['collectionRef']
+    const [item] = refreshPinnedItems([
+      pinned('not-configured', own, {
+        collectionRef,
+        properties: { renders: { own: { title: 'Item render', assets: ['other'] } } },
+      } as unknown as Partial<Item>),
+    ])
+    expect(item.render?.title).toBe('Collection render')
+  })
+
+  test('falls back when the saved render is in neither the collection nor the item', () => {
+    const [item] = refreshPinnedItems([
+      pinned('col_job-1', { id: 'gone', title: 'Gone', assets: ['x'] }),
+    ])
+    expect(item.render).toEqual(FALLBACK_RENDER)
+  })
+
   test('keeps only the first of two pins that end up with the same render', () => {
     const items = refreshPinnedItems([
       pinned('landsat-c2-l2', PLACEHOLDER_RENDER),
