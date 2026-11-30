@@ -2,7 +2,7 @@ import { URL as NodeURL } from 'node:url'
 import { expect, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, RouteObject, useLocation, useNavigate, useRoutes } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate, useRoutes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Theme } from '@radix-ui/themes'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
@@ -35,7 +35,7 @@ export const renderHub = (entry: string | string[], auth: Partial<AuthValue> = {
     const navigate = useNavigate()
     current = `${pathname}${search}${hash}`
     navigateBack = () => navigate(-1)
-    return useRoutes([accountingRoute() as RouteObject])
+    return useRoutes([accountingRoute()])
   }
   const tree = (authOverrides: Partial<AuthValue>) => (
     <Theme>
