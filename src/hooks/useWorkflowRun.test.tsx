@@ -31,7 +31,8 @@ import {
 } from '@/test-data/runWorkflowFanOut'
 import { withProviders } from '@/test-data/runWorkflowRender'
 import { fetchAnyToolById } from '@/test-data/runPanel'
-import { useWorkflowRun, type RunSource } from './useWorkflowRun'
+import { findBlocker } from '@/library/workflowRunChecks'
+import { useWorkflowRun, type RunSource, type WorkflowRun } from './useWorkflowRun'
 
 // Small limits, so the tests need few items and show the hook reads them from the config module
 const limits = vi.hoisted(() => ({ CONFIRM_JOBS_ABOVE: 12, MAX_JOBS_PER_RUN: 20 }))
@@ -86,6 +87,9 @@ const renderRun = ({ source: initialSource, setId: initialSetId = null, ...optio
   )
 
 const ids = (items: { id: string }[] | undefined) => items?.map((entry) => entry.id)
+
+/** The labels of the required inputs the run is missing. */
+const missingInputs = (run: WorkflowRun) => findBlocker(run.blockers, 'missingInputs')?.labels ?? []
 
 const results = fanOutItems(PAGE_SIZE + 1, 'S2A_RESULT')
 const set = savedSet([setItem('S2A_SET_1'), setItem('S2A_SET_2'), setItem('S2A_SET_3')])
@@ -165,13 +169,13 @@ describe('useWorkflowRun', () => {
 
     act(() => pinItems(fanOutItems(MAX_JOBS_PER_RUN - CONFIRM_JOBS_ABOVE - 1, 'S2A_B')))
     expect(result.current.jobCount).toBe(MAX_JOBS_PER_RUN)
-    expect(result.current.aboveCeiling).toBe(false)
+    expect(findBlocker(result.current.blockers, 'aboveCeiling')).toBeUndefined()
     act(() => result.current.setConfirmed(true))
     expect(result.current.canRun).toBe(true)
 
     act(() => pinItems([fanOutItem('S2A_OVER')]))
     expect(result.current.jobCount).toBe(MAX_JOBS_PER_RUN + 1)
-    expect(result.current.aboveCeiling).toBe(true)
+    expect(findBlocker(result.current.blockers, 'aboveCeiling')).toBeDefined()
     expect(result.current.canRun).toBe(false)
   })
 
@@ -186,39 +190,44 @@ describe('useWorkflowRun', () => {
     )
     const { result } = renderRun({ workflow: anyDatasetWorkflow, source: 'pinned' })
 
-    await waitFor(() => expect(result.current.privateItemCount).toBe(2))
+    await waitFor(() =>
+      expect(findBlocker(result.current.blockers, 'privateItems')).toEqual({
+        kind: 'privateItems',
+        count: 2,
+      }),
+    )
     expect(result.current.canRun).toBe(false)
 
     // A workflow that stages the items in can read them
     const { result: stagedIn } = renderRun({ workflow: ndviWorkflow, source: 'pinned' })
     await waitFor(() => expect(stagedIn.current.canRun).toBe(true))
-    expect(stagedIn.current.privateItemCount).toBe(0)
+    expect(findBlocker(stagedIn.current.blockers, 'privateItems')).toBeUndefined()
   })
 
   it('blocks a run until every required input is set, naming the ones that are missing', async () => {
     const { result } = renderRun({ workflow: requiredInputsWorkflow, item, source: 'item' })
     await waitFor(() => expect(result.current.detail).toBeTruthy())
-    expect(result.current.missingInputs).toEqual(['Baseline date range', 'Area of interest'])
+    expect(missingInputs(result.current)).toEqual(['Baseline date range', 'Area of interest'])
     expect(result.current.canRun).toBe(false)
 
     act(() => result.current.setValue('baseline', '2023-05-01/'))
-    expect(result.current.missingInputs).toEqual(['Baseline date range', 'Area of interest'])
+    expect(missingInputs(result.current)).toEqual(['Baseline date range', 'Area of interest'])
 
     act(() => result.current.setValue('baseline', '2023-05-01/2023-05-31'))
     act(() => dataFinderStore.send({ type: 'storeAoi', aoi }))
     act(() => result.current.setIncludeAoi(true))
-    expect(result.current.missingInputs).toEqual([])
+    expect(missingInputs(result.current)).toEqual([])
     expect(result.current.canRun).toBe(true)
 
     act(() => result.current.setIncludeAoi(false))
-    expect(result.current.missingInputs).toEqual(['Area of interest'])
+    expect(missingInputs(result.current)).toEqual(['Area of interest'])
     expect(result.current.canRun).toBe(false)
   })
 
   it('lets a run start with optional inputs left empty', async () => {
     const { result } = renderRun({ workflow: ndviWorkflow, item, source: 'item' })
     await waitFor(() => expect(result.current.canRun).toBe(true))
-    expect(result.current.missingInputs).toEqual([])
+    expect(missingInputs(result.current)).toEqual([])
   })
 
   it('retries only the items whose jobs failed to start', async () => {

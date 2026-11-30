@@ -2,6 +2,7 @@ import React from 'react'
 import { Callout, Checkbox, DataList, Flex, Text } from '@radix-ui/themes'
 import { InfoCircledIcon } from '@radix-ui/react-icons'
 import { SOURCE_LABELS, type WorkflowRun } from '@/hooks/useWorkflowRun'
+import { findBlocker, type RunBlocker } from '@/library/workflowRunChecks'
 import { inputLabel, plural } from '@/library/workflowRunInputs'
 import { runSummaryText } from '@/library/itemDateSpan'
 import { MAX_JOBS_PER_RUN } from '@/constants/workflowRunLimits'
@@ -19,13 +20,9 @@ export const RunReview: React.FC<{ run: WorkflowRun }> = ({ run }) => {
     workspace,
     items,
     needsConfirmation,
-    aboveCeiling,
     confirmed,
     setConfirmed,
-    itemInputs,
-    itemsWithoutLink,
-    privateItemCount,
-    missingInputs,
+    blockers,
     launchError,
   } = run
 
@@ -68,7 +65,7 @@ export const RunReview: React.FC<{ run: WorkflowRun }> = ({ run }) => {
           <Text size="2" weight="medium">
             {runSummaryText(items)}
           </Text>
-          {needsConfirmation && !aboveCeiling && (
+          {needsConfirmation && !findBlocker(blockers, 'aboveCeiling') && (
             <Text as="label" size="2">
               <Flex gap="2" align="center">
                 <Checkbox
@@ -87,67 +84,9 @@ export const RunReview: React.FC<{ run: WorkflowRun }> = ({ run }) => {
         </Flex>
       )}
 
-      {!workspace && (
-        <Callout.Root color="amber" size="1">
-          <Callout.Icon>
-            <InfoCircledIcon />
-          </Callout.Icon>
-          <Callout.Text>Select a workspace to run this workflow.</Callout.Text>
-        </Callout.Root>
-      )}
-      {itemsWithoutLink.length > 0 && (
-        <Callout.Root color="red" size="1">
-          <Callout.Icon>
-            <InfoCircledIcon />
-          </Callout.Icon>
-          <Callout.Text>
-            The Hub cannot fill in {itemInputs.map(([key, def]) => inputLabel(key, def)).join(', ')}{' '}
-            because{' '}
-            {isSingleItem
-              ? `this item has no link. Choose a different item on the map.`
-              : `${plural(itemsWithoutLink.length, 'item')} ${itemsWithoutLink.length === 1 ? 'has' : 'have'} no link: ${itemsWithoutLink.map((target) => target.id).join(', ')}.`}
-          </Callout.Text>
-        </Callout.Root>
-      )}
-      {aboveCeiling && (
-        <Callout.Root color="red" size="1">
-          <Callout.Icon>
-            <InfoCircledIcon />
-          </Callout.Icon>
-          <Callout.Text>
-            {`A run can start at most ${MAX_JOBS_PER_RUN} jobs. Choose fewer items to run on.`}
-          </Callout.Text>
-        </Callout.Root>
-      )}
-      {privateItemCount > 0 && (
-        <Callout.Root color="red" size="1">
-          <Callout.Icon>
-            <InfoCircledIcon />
-          </Callout.Icon>
-          <Callout.Text>
-            {`${workflowTitle} cannot read private data, and ${
-              privateItemCount === 1 ? '1 item is private' : `${privateItemCount} items are private`
-            }. Choose public items only.`}
-          </Callout.Text>
-        </Callout.Root>
-      )}
-      {missingInputs.length > 0 && (
-        <Callout.Root color="red" size="1">
-          <Callout.Icon>
-            <InfoCircledIcon />
-          </Callout.Icon>
-          <Callout.Text>
-            {`${workflowTitle} needs ${missingInputs.join(', ')}. Set ${
-              missingInputs.length === 1 ? 'it' : 'them'
-            } to run.`}
-          </Callout.Text>
-        </Callout.Root>
-      )}
-      {items?.length === 0 && (
-        <Callout.Root color="amber" size="1">
-          <Callout.Text>There are no items to run on.</Callout.Text>
-        </Callout.Root>
-      )}
+      {blockers.map((blocker) => (
+        <BlockerMessage key={blocker.kind} blocker={blocker} run={run} />
+      ))}
       {launchError && (
         <Callout.Root color="red" size="1">
           <Callout.Text>{launchError}</Callout.Text>
@@ -155,4 +94,79 @@ export const RunReview: React.FC<{ run: WorkflowRun }> = ({ run }) => {
       )}
     </Flex>
   )
+}
+
+const BlockerCallout: React.FC<{ color: 'red' | 'amber'; children: React.ReactNode }> = ({
+  color,
+  children,
+}) => (
+  <Callout.Root color={color} size="1">
+    <Callout.Icon>
+      <InfoCircledIcon />
+    </Callout.Icon>
+    <Callout.Text>{children}</Callout.Text>
+  </Callout.Root>
+)
+
+/**
+ * The message for one reason the run cannot start. Every kind of blocker must be handled here, so
+ * a new rule that stops the run cannot be added without saying why: the build fails until it is.
+ */
+const BlockerMessage: React.FC<{ blocker: RunBlocker; run: WorkflowRun }> = ({ blocker, run }) => {
+  const { workflowTitle, isSingleItem, itemInputs } = run
+
+  switch (blocker.kind) {
+    case 'noWorkspace':
+      return <BlockerCallout color="amber">Select a workspace to run this workflow.</BlockerCallout>
+    case 'itemsWithoutLink': {
+      const { itemIds } = blocker
+      return (
+        <BlockerCallout color="red">
+          The Hub cannot fill in {itemInputs.map(([key, def]) => inputLabel(key, def)).join(', ')}{' '}
+          because{' '}
+          {isSingleItem
+            ? `this item has no link. Choose a different item on the map.`
+            : `${plural(itemIds.length, 'item')} ${itemIds.length === 1 ? 'has' : 'have'} no link: ${itemIds.join(', ')}.`}
+        </BlockerCallout>
+      )
+    }
+    case 'aboveCeiling':
+      return (
+        <BlockerCallout color="red">
+          {`A run can start at most ${MAX_JOBS_PER_RUN} jobs. Choose fewer items to run on.`}
+        </BlockerCallout>
+      )
+    case 'privateItems':
+      return (
+        <BlockerCallout color="red">
+          {`${workflowTitle} cannot read private data, and ${
+            blocker.count === 1 ? '1 item is private' : `${blocker.count} items are private`
+          }. Choose public items only.`}
+        </BlockerCallout>
+      )
+    case 'missingInputs':
+      return (
+        <BlockerCallout color="red">
+          {`${workflowTitle} needs ${blocker.labels.join(', ')}. Set ${
+            blocker.labels.length === 1 ? 'it' : 'them'
+          } to run.`}
+        </BlockerCallout>
+      )
+    case 'noItems':
+      return (
+        <Callout.Root color="amber" size="1">
+          <Callout.Text>There are no items to run on.</Callout.Text>
+        </Callout.Root>
+      )
+    // Shown elsewhere: the loading message and the confirmation checkbox above, and the
+    // half-filled date range next to its fields in RunInputs
+    case 'loadingItems':
+    case 'needsConfirmation':
+    case 'halfFilledRange':
+      return null
+    default: {
+      const unhandled: never = blocker
+      return unhandled
+    }
+  }
 }

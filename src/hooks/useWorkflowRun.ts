@@ -40,7 +40,7 @@ import {
   type UserValues,
   type WorkflowInputs,
 } from '@/library/workflowRunInputs'
-import { CONFIRM_JOBS_ABOVE, MAX_JOBS_PER_RUN } from '@/constants/workflowRunLimits'
+import { runBlockers, runLimits } from '@/library/workflowRunChecks'
 import { MAX_TOTAL_ITEMS, MAX_USER_COLLECTION_ITEMS, useSearchResultsQuery } from './useItemsQuery'
 import { useSavedSet, useSavedSets } from './useSavedSets'
 
@@ -163,8 +163,7 @@ export const useWorkflowRun = ({
   const resultsCapped = !!results && results.length >= resultsCap
 
   const jobCount = items?.length ?? 0
-  const needsConfirmation = !isSingleItem && jobCount > CONFIRM_JOBS_ABOVE
-  const aboveCeiling = jobCount > MAX_JOBS_PER_RUN
+  const { needsConfirmation } = runLimits(jobCount, isSingleItem)
 
   // A confirmation holds only for the items it was given for
   const confirmKey = `${source}|${setId ?? ''}|${jobCount}`
@@ -305,22 +304,23 @@ export const useWorkflowRun = ({
     }
   }
 
-  /** Something about the items or the inputs stops the run. */
-  const runBlocked =
-    !items ||
-    items.length === 0 ||
-    itemsWithoutLink.length > 0 ||
-    privateItemCount > 0 ||
-    halfFilledRange ||
-    missingInputs.length > 0 ||
-    aboveCeiling ||
-    (needsConfirmation && !confirmed)
+  /** Every reason the run cannot start, from the items, the inputs and the workspace. */
+  const blockers = runBlockers({
+    hasWorkspace: !!currentWorkspace,
+    jobCount: items?.length,
+    isSingleItem,
+    confirmed,
+    itemIdsWithoutLink: itemsWithoutLink.map((target) => target.id),
+    privateItemCount,
+    halfFilledRange,
+    missingInputs,
+  })
 
-  const canRun = !!detail && !!currentWorkspace && !!token && !runBlocked && !isLaunching
+  const canRun = !!detail && !!token && blockers.length === 0 && !isLaunching
 
   /** Starts the jobs. Resolves to true when the run started, even if some jobs failed to start. */
   const run = async (): Promise<boolean> => {
-    if (!items || runBlocked) return false
+    if (!items || blockers.length > 0) return false
     const result = await submit(items)
     if (!result) return false
     // A single job that fails is shown as an error, so the user can change the inputs
@@ -368,12 +368,10 @@ export const useWorkflowRun = ({
     items,
     jobCount,
     needsConfirmation,
-    aboveCeiling,
     confirmed,
     setConfirmed,
-    privateItemCount,
     itemInputs,
-    itemsWithoutLink,
+    blockers,
 
     values,
     setValue,
@@ -382,7 +380,6 @@ export const useWorkflowRun = ({
     setIncludeAoi,
     hubValueText,
     inputValueText,
-    missingInputs,
 
     canRun,
     isLaunching,
