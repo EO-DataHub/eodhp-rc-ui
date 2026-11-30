@@ -71,8 +71,6 @@ interface WorkflowRunOptions {
   onSetIdChange: (setId: string) => void
   /** Called with the jobs each run or retry started. */
   onJobsStarted?: (jobs: StartedJob[]) => void
-  /** The user is choosing the source, so the data for every source is loaded. */
-  choosingSource?: boolean
 }
 
 export const useWorkflowRun = ({
@@ -83,7 +81,6 @@ export const useWorkflowRun = ({
   setId = null,
   onSetIdChange,
   onJobsStarted,
-  choosingSource = false,
 }: WorkflowRunOptions) => {
   const { token, currentWorkspace } = useContext(AuthenticationContext)
   const aoi = useSelector(dataFinderStore, (state) => state.context.aoi) ?? null
@@ -133,9 +130,9 @@ export const useWorkflowRun = ({
   const [startedJobs, setStartedJobs] = useState<StartedJob[]>([])
   const [failedJobs, setFailedJobs] = useState<FailedJob[]>([])
 
-  // Source data is only fetched while it can be chosen or is in use
-  const resultsQuery = useSearchResultsQuery(source === 'results' || choosingSource, true)
-  const setsQuery = useSavedSets(source === 'set' || choosingSource)
+  // Run on always shows every source, so the data for each one is loaded to say whether it can be used
+  const resultsQuery = useSearchResultsQuery(true, true)
+  const setsQuery = useSavedSets()
   const setQuery = useSavedSet(source === 'set' && setId ? setId : undefined)
 
   const chosenSet = source === 'set' ? setQuery.data ?? null : null

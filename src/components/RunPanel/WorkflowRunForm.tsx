@@ -67,7 +67,6 @@ export const WorkflowRunForm: React.FC<{
         { cancelRefetch: false },
       )
     },
-    choosingSource: true,
   })
 
   // A new item or source from outside the form, such as an item card, shows the form for it
