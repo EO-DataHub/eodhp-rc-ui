@@ -34,7 +34,7 @@ function computePermalink(
   items: Item[],
   mapInstance: { getBounds: () => LngLatBounds } | null | undefined,
   useLimit: boolean,
-  toolId: string | undefined,
+  processId: string | undefined,
 ): PermalinkComputationResult {
   const canShare = !!primaryCollectionId && items.length > 0 && !!mapInstance
 
@@ -63,7 +63,7 @@ function computePermalink(
       primaryCollectionId,
       items,
       mapBounds,
-      toolId,
+      processId,
     )
     return {
       url,
@@ -73,7 +73,7 @@ function computePermalink(
     }
   }
 
-  const url = buildPermalinkUrl(primaryCollectionId, items, mapBounds, toolId)
+  const url = buildPermalinkUrl(primaryCollectionId, items, mapBounds, processId)
 
   return {
     url,
@@ -90,11 +90,11 @@ export function usePermalink(
 ): PermalinkComputationResult {
   const { useLimit = false } = options
   const mapInstance = useSelector(dataFinderStore, (state) => state.context.mapInstance)
-  const toolId = useSelector(dataFinderStore, (state) => state.context.chosenTool?.id)
+  const processId = useSelector(dataFinderStore, (state) => state.context.chosenProcess?.id)
 
   return useMemo(
-    () => computePermalink(primaryCollectionId, items, mapInstance, useLimit, toolId),
-    [primaryCollectionId, items, mapInstance, useLimit, toolId],
+    () => computePermalink(primaryCollectionId, items, mapInstance, useLimit, processId),
+    [primaryCollectionId, items, mapInstance, useLimit, processId],
   )
 }
 

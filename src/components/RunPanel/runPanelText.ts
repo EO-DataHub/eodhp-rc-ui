@@ -2,10 +2,10 @@ import type { Item, ProcessRecord, WorkflowJob } from '@/types'
 import type { RunSource } from '@/hooks/useWorkflowRun'
 import { plural } from '@/library/workflowRunInputs'
 import { countStartedJobs, startedJobCountsText, type VisitJob } from '@/library/runPanelJobs'
-import { toolAppliesTo } from '@/library/integrationTools'
+import { processAppliesTo } from '@/library/integrationTools'
 
 interface BadgeState {
-  tool?: ProcessRecord
+  process?: ProcessRecord
   source?: RunSource
   item?: Item
   pinnedCount: number
@@ -33,7 +33,7 @@ const sourceText = (source: RunSource, pinnedCount: number) => {
  * job from this visit running, when the panel's plain Processes button shows instead.
  */
 export const runPanelBadgeText = ({
-  tool,
+  process,
   source,
   item,
   pinnedCount,
@@ -42,20 +42,20 @@ export const runPanelBadgeText = ({
 }: BadgeState) => {
   const lastRun = visitJobs.at(-1)
   // After a run of the chosen workflow, or with jobs still running once the process is cleared
-  if (lastRun && (!tool || tool.id === lastRun.workflowId)) {
+  if (lastRun && (!process || process.id === lastRun.workflowId)) {
     const counts = countStartedJobs(
       jobs,
       visitJobs.map((job) => job.jobId),
     )
-    if (tool !== undefined || counts.running > 0) {
-      return `${tool?.properties.title ?? lastRun.workflowTitle} · ${startedJobCountsText(counts)}`
+    if (process !== undefined || counts.running > 0) {
+      return `${process?.properties.title ?? lastRun.workflowTitle} · ${startedJobCountsText(counts)}`
     }
   }
-  if (!tool) return undefined
-  const title = `${tool.properties.title} selected`
-  if (tool.properties.type === 'notebook') {
+  if (!process) return undefined
+  const title = `${process.properties.title} selected`
+  if (process.properties.type === 'notebook') {
     // An item from another dataset is not one the notebook opens
-    return item && toolAppliesTo(tool, item.collection) ? `${title} · ${item.id}` : title
+    return item && processAppliesTo(process, item.collection) ? `${title} · ${item.id}` : title
   }
   // The same default as the run form: the item when there is one, otherwise the pinned items
   const runSource = source ?? (item ? 'item' : 'pinned')

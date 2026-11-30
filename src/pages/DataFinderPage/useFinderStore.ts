@@ -65,7 +65,7 @@ interface AppContext {
   collectionRenderOptions: StacRender[]
   collectionRender?: StacRender
   isUserCollection: boolean
-  chosenTool?: ProcessRecord
+  chosenProcess?: ProcessRecord
   isRunPanelOpen: boolean
   topPanel: TopPanel
   /** What a workflow runs on, kept while the run panel is hidden or no workflow is chosen */
@@ -107,7 +107,7 @@ const dataFinderStore = createStore({
     collectionRenderOptions: [],
     collectionRender: undefined,
     isUserCollection: false,
-    chosenTool: undefined,
+    chosenProcess: undefined,
     isRunPanelOpen: false,
     topPanel: 'run',
     runSource: undefined,
@@ -558,14 +558,14 @@ const dataFinderStore = createStore({
       }
       return { ...context, aoi: event.aoi }
     },
-    chooseTool: (context, event: { tool: ProcessRecord }) => ({
+    chooseProcess: (context, event: { process: ProcessRecord }) => ({
       ...context,
-      chosenTool: event.tool,
+      chosenProcess: event.process,
     }),
-    /** Clears the tool and the item chosen for it, so the next tool does not open on a stale item */
-    clearTool: (context) => ({
+    /** Clears the process and the item chosen for it, so the next process does not open on a stale item */
+    clearProcess: (context) => ({
       ...context,
-      chosenTool: undefined,
+      chosenProcess: undefined,
       runItem: undefined,
       runSource: context.runSource === 'item' ? undefined : context.runSource,
     }),
@@ -585,10 +585,10 @@ const dataFinderStore = createStore({
       runSource: event.source,
     }),
     setRunSetId: (context, event: { setId: string }) => ({ ...context, runSetId: event.setId }),
-    /** Forgets the tool, what it runs on and the jobs of this visit, for example on leaving the page */
+    /** Forgets the process, what it runs on and the jobs of this visit, for example on leaving the page */
     resetRunPanel: (context): typeof context => ({
       ...context,
-      chosenTool: undefined,
+      chosenProcess: undefined,
       isRunPanelOpen: false,
       topPanel: 'run',
       runSource: undefined,

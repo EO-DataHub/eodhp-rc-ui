@@ -19,7 +19,7 @@ import { MAX_TOTAL_ITEMS, PAGE_SIZE } from '@/hooks/useItemsQuery'
 import {
   aoi,
   anyDatasetWorkflow,
-  fetchToolsFromFixtures,
+  fetchProcessesFromFixtures,
   item,
   ITEM_SELF_HREF,
   itemNotebook,
@@ -46,8 +46,8 @@ import {
 } from '@/test-data/runWorkflowFanOut'
 import { signedInAuth, type ProviderOptions } from '@/test-data/runWorkflowRender'
 import {
-  chooseTool,
-  fetchAnyToolById,
+  chooseProcess,
+  fetchAnyProcessById,
   assetHref,
   DATA_ASSET_TITLES,
   fetchResultItem,
@@ -153,10 +153,14 @@ const hideButton = (panel: HTMLElement) =>
 /** Chooses a workflow, opens the panel on a source and waits for the form. */
 const openForm = async (
   source: 'item' | 'pinned' | 'set' | 'results',
-  { tool = ndviWorkflow, item, setId }: { tool?: ProcessDetail; item?: Item; setId?: string } = {},
+  {
+    process = ndviWorkflow,
+    item,
+    setId,
+  }: { process?: ProcessDetail; item?: Item; setId?: string } = {},
   providerOptions: ProviderOptions = {},
 ) => {
-  chooseTool(tool)
+  chooseProcess(process)
   openRunPanel({ source, item, setId })
   await renderWithRunPanel(null, providerOptions)
   const panel = await runPanel()
@@ -189,13 +193,13 @@ beforeEach(() => {
   vi.stubEnv('VITE_WORKFLOW_RESULTS_WORKSPACE_NAME', 'wf-ws')
   hideRunPanel()
   clearPins()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'storeAoi', aoi: undefined })
   dataFinderStore.send({ type: 'setCollection', collection: sentinelCollection })
   dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { limit: 100 } })
 
-  vi.mocked(fetchCatalogue).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyToolById)
+  vi.mocked(fetchCatalogue).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
   vi.mocked(searchItems).mockResolvedValue(results)
   vi.mocked(fetchSavedSets).mockResolvedValue([summaryOf(set)])
   vi.mocked(fetchSavedSet).mockResolvedValue(set)
@@ -227,7 +231,7 @@ beforeEach(() => {
 afterEach(() => {
   hideRunPanel()
   clearPins()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.useRealTimers()
   vi.clearAllMocks()
   vi.unstubAllEnvs()
@@ -300,13 +304,13 @@ describe('Run panel and process list', () => {
     const panel = await runPanel()
 
     await user.click(await processEntry(panel, 'NDVI'))
-    expect(dataFinderStore.getSnapshot().context.chosenTool?.id).toBe('ndvi')
+    expect(dataFinderStore.getSnapshot().context.chosenProcess?.id).toBe('ndvi')
     await waitFor(() =>
       expect(within(panel).queryByRole('heading', { name: /^processes for /i })).toBeNull(),
     )
 
     await user.click(within(panel).getByRole('button', { name: 'Clear NDVI' }))
-    expect(dataFinderStore.getSnapshot().context.chosenTool).toBeUndefined()
+    expect(dataFinderStore.getSnapshot().context.chosenProcess).toBeUndefined()
     expect(
       await within(panel).findByRole('heading', { name: 'Processes for Sentinel-2 ARD' }),
     ).toBeInTheDocument()
@@ -315,7 +319,7 @@ describe('Run panel and process list', () => {
   it('shows a badge with the selected process and its source when hidden, which opens the panel again', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(3))
-    chooseTool(ndviWorkflow)
+    chooseProcess(ndviWorkflow)
     openRunPanel({ source: 'pinned' })
     await renderWithRunPanel()
 
@@ -324,7 +328,7 @@ describe('Run panel and process list', () => {
 
     await user.click(badge)
     const panel = await runPanel()
-    expect(dataFinderStore.getSnapshot().context.chosenTool?.id).toBe('ndvi')
+    expect(dataFinderStore.getSnapshot().context.chosenProcess?.id).toBe('ndvi')
     expect(panel).toHaveTextContent('NDVI')
   })
 
@@ -468,7 +472,7 @@ describe('Run form in the panel', () => {
       isUserCollection: true,
       collection: workspaceCollection,
     })
-    const panel = await openForm('pinned', { tool: anyDatasetWorkflow })
+    const panel = await openForm('pinned', { process: anyDatasetWorkflow })
 
     expect(await within(panel).findByText(/cannot read private data/i)).toBeInTheDocument()
     expect(runWorkflowButton(panel)).toBeDisabled()
@@ -521,7 +525,7 @@ describe('Run form in the panel', () => {
     ])
   })
 
-  it('goes back to the form with the same tool, source and inputs on Run again', async () => {
+  it('goes back to the form with the same process, source and inputs on Run again', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(2))
     const panel = await openForm('pinned')
@@ -707,7 +711,7 @@ describe('Run form details', () => {
           })
         }),
     )
-    const panel = await openForm('pinned', { tool: anyDatasetWorkflow })
+    const panel = await openForm('pinned', { process: anyDatasetWorkflow })
     await user.click(runWorkflowButton(panel))
 
     await waitFor(() => expect(launchWorkflow).toHaveBeenCalledTimes(4))
@@ -728,7 +732,7 @@ describe('Run form details', () => {
   it('shows date fields for date inputs, blocks a half-filled date range and sends the dates', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned', { tool: datesWorkflow })
+    const panel = await openForm('pinned', { process: datesWorkflow })
 
     const start = within(panel).getByLabelText('Start date')
     expect(start).toHaveAttribute('type', 'date')
@@ -754,7 +758,7 @@ describe('Run form details', () => {
   it('blocks a run while a required input is empty and names it', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned', { tool: requiredInputsWorkflow })
+    const panel = await openForm('pinned', { process: requiredInputsWorkflow })
 
     expect(runWorkflowButton(panel)).toBeDisabled()
     expect(
@@ -800,7 +804,7 @@ describe('Saved set in the run panel', () => {
 
   it('opens on the saved set chosen in the store and runs one job per item with its saved link', async () => {
     const user = userEvent.setup()
-    const panel = await openForm('set', { tool: anyDatasetWorkflow, setId: set.id })
+    const panel = await openForm('set', { process: anyDatasetWorkflow, setId: set.id })
 
     expect(sourceRadio(panel, /saved set/i)).toBeChecked()
     expect(await within(panel).findByRole('radio', { name: /coastal set/i })).toBeChecked()
@@ -820,12 +824,12 @@ describe('Saved set in the run panel', () => {
     ])
     vi.mocked(fetchSavedSets).mockResolvedValue([summaryOf(mixedSet)])
     vi.mocked(fetchSavedSet).mockResolvedValue(mixedSet)
-    const panel = await openForm('set', { tool: anyDatasetWorkflow, setId: mixedSet.id })
+    const panel = await openForm('set', { process: anyDatasetWorkflow, setId: mixedSet.id })
 
     await waitFor(() => expect(privateCountMessage(panel, 2).length).toBeGreaterThan(0))
     expect(runWorkflowButton(panel)).toBeDisabled()
 
-    chooseTool(ndviWorkflow)
+    chooseProcess(ndviWorkflow)
     await waitFor(() => expect(runWorkflowButton(panel)).toBeEnabled())
     expect(privateCountMessage(panel, 2)).toHaveLength(0)
   })
@@ -1356,7 +1360,7 @@ describe('Job view in the panel', () => {
 
 describe('Notebooks in the run panel', () => {
   it('asks for an item when the notebook has none', async () => {
-    chooseTool(itemNotebook)
+    chooseProcess(itemNotebook)
     openRunPanel()
     await renderWithRunPanel()
     const panel = await runPanel()
@@ -1371,7 +1375,7 @@ describe('Notebooks in the run panel', () => {
   it('opens the notebook in Jupyter with the item through useNotebookLaunch', async () => {
     const user = userEvent.setup()
     const one = fanOutItem('S2A_NOTEBOOK')
-    chooseTool(itemNotebook)
+    chooseProcess(itemNotebook)
     openRunPanel({ item: one })
     await renderWithRunPanel()
     const panel = await runPanel()
@@ -1393,7 +1397,7 @@ describe('Notebooks in the run panel', () => {
       ...launching(params),
       isLaunching: true,
     }))
-    chooseTool(itemNotebook)
+    chooseProcess(itemNotebook)
     openRunPanel({ item: fanOutItem('S2A_OPENING') })
     await renderWithRunPanel()
     const panel = await runPanel()
@@ -1403,7 +1407,7 @@ describe('Notebooks in the run panel', () => {
 
   /** Run workflow on an item from Integration Tools with no process chosen, then the notebook from the list. */
   const chooseNotebookForItem = async (user: User, item: Item) => {
-    dataFinderStore.send({ type: 'clearTool' })
+    dataFinderStore.send({ type: 'clearProcess' })
     openRunPanel({ source: 'item', item })
     await renderWithRunPanel()
     await user.click(await processEntry(await runPanel(), 'NDVI notebook'))

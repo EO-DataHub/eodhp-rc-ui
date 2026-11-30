@@ -5,8 +5,8 @@ import { Theme } from '@radix-ui/themes'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fetchItemById, fetchItems } from '@/services/processCatalogueService'
 import {
-  fetchToolByIdFromFixtures,
-  fetchToolsFromFixtures,
+  fetchProcessByIdFromFixtures,
+  fetchProcessesFromFixtures,
   listRecord,
   ndviWorkflow,
   pinSetNotebook,
@@ -34,7 +34,7 @@ vi.mock('@/hooks/useCollectionFromPath', () => ({
   }),
 }))
 
-const chosenTool = () => dataFinderStore.getSnapshot().context.chosenTool
+const chosenProcess = () => dataFinderStore.getSnapshot().context.chosenProcess
 
 let navigateTo: (to: string) => void = () => undefined
 
@@ -45,9 +45,9 @@ const LocationProbe = () => {
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>
 }
 
-const toolParam = () => {
+const processParam = () => {
   const location = screen.getByTestId('location').textContent ?? ''
-  return new URLSearchParams(location.split('?')[1] ?? '').get('tool')
+  return new URLSearchParams(location.split('?')[1] ?? '').get('process')
 }
 
 const renderFinder = (url: string) =>
@@ -77,92 +77,92 @@ const renderFinder = (url: string) =>
 beforeEach(() => {
   stubBrowserGlobals()
   hideRunPanel()
-  dataFinderStore.send({ type: 'clearTool' })
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchToolByIdFromFixtures)
+  dataFinderStore.send({ type: 'clearProcess' })
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchProcessByIdFromFixtures)
 })
 
 afterEach(() => {
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
 
-describe('DataFinderPage tool parameter', () => {
-  it('chooses the tool named in the URL', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=ndvi')
-    await waitFor(() => expect(chosenTool()?.id).toBe('ndvi'))
-    expect(chosenTool()?.properties.title).toBe('NDVI')
+describe('DataFinderPage process parameter', () => {
+  it('chooses the process named in the URL', async () => {
+    renderFinder('/finder/sentinel2_ard?process=ndvi')
+    await waitFor(() => expect(chosenProcess()?.id).toBe('ndvi'))
+    expect(chosenProcess()?.properties.title).toBe('NDVI')
   })
 
-  it('ignores an unknown tool id', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=no-such-tool')
+  it('ignores an unknown process id', async () => {
+    renderFinder('/finder/sentinel2_ard?process=no-such-process')
     // Let the lookup finish before checking nothing was chosen
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(chosenTool()).toBeUndefined()
+    expect(chosenProcess()).toBeUndefined()
   })
 
   it('treats a pin-set notebook id as unknown', async () => {
-    renderFinder(`/finder/sentinel2_ard?tool=${pinSetNotebook.id}`)
-    await waitFor(() => expect(toolParam()).toBeNull())
-    expect(chosenTool()).toBeUndefined()
+    renderFinder(`/finder/sentinel2_ard?process=${pinSetNotebook.id}`)
+    await waitFor(() => expect(processParam()).toBeNull())
+    expect(chosenProcess()).toBeUndefined()
   })
 
-  it('chooses no tool when the URL names none', async () => {
+  it('chooses no process when the URL names none', async () => {
     renderFinder('/finder/sentinel2_ard')
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(chosenTool()).toBeUndefined()
+    expect(chosenProcess()).toBeUndefined()
   })
 
-  it('writes the chosen tool to the URL', async () => {
+  it('writes the chosen process to the URL', async () => {
     renderFinder('/finder/sentinel2_ard')
-    act(() => dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) }))
-    await waitFor(() => expect(toolParam()).toBe('ndvi'))
+    act(() => dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) }))
+    await waitFor(() => expect(processParam()).toBe('ndvi'))
     expect(screen.getByTestId('location')).toHaveTextContent('/finder/sentinel2_ard')
   })
 
-  it('removes the tool from the URL when it is cleared', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=ndvi')
-    await waitFor(() => expect(chosenTool()?.id).toBe('ndvi'))
-    act(() => dataFinderStore.send({ type: 'clearTool' }))
-    await waitFor(() => expect(toolParam()).toBeNull())
+  it('removes the process from the URL when it is cleared', async () => {
+    renderFinder('/finder/sentinel2_ard?process=ndvi')
+    await waitFor(() => expect(chosenProcess()?.id).toBe('ndvi'))
+    act(() => dataFinderStore.send({ type: 'clearProcess' }))
+    await waitFor(() => expect(processParam()).toBeNull())
   })
 
-  it('keeps the chosen tool when the user opens another dataset', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=ndvi')
-    await waitFor(() => expect(chosenTool()?.id).toBe('ndvi'))
+  it('keeps the chosen process when the user opens another dataset', async () => {
+    renderFinder('/finder/sentinel2_ard?process=ndvi')
+    await waitFor(() => expect(chosenProcess()?.id).toBe('ndvi'))
     act(() => navigateTo('/finder/landsat_c2l2'))
-    await waitFor(() => expect(toolParam()).toBe('ndvi'))
+    await waitFor(() => expect(processParam()).toBe('ndvi'))
     expect(screen.getByTestId('location')).toHaveTextContent('/finder/landsat_c2l2')
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('clears the chosen tool when the user leaves the Data Finder', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=ndvi')
-    await waitFor(() => expect(chosenTool()?.id).toBe('ndvi'))
+  it('clears the chosen process when the user leaves the Data Finder', async () => {
+    renderFinder('/finder/sentinel2_ard?process=ndvi')
+    await waitFor(() => expect(chosenProcess()?.id).toBe('ndvi'))
     act(() => navigateTo('/'))
-    expect(chosenTool()).toBeUndefined()
+    expect(chosenProcess()).toBeUndefined()
   })
 
-  it('clears the chosen tool when the Data Finder unmounts', async () => {
-    const { unmount } = renderFinder('/finder/sentinel2_ard?tool=ndvi')
-    await waitFor(() => expect(chosenTool()?.id).toBe('ndvi'))
+  it('clears the chosen process when the Data Finder unmounts', async () => {
+    const { unmount } = renderFinder('/finder/sentinel2_ard?process=ndvi')
+    await waitFor(() => expect(chosenProcess()?.id).toBe('ndvi'))
     unmount()
-    expect(chosenTool()).toBeUndefined()
+    expect(chosenProcess()).toBeUndefined()
   })
 })
 
-describe('DataFinderPage tool parameter and the run panel', () => {
-  it('opens the run panel on the tool named in the URL', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=ndvi')
+describe('DataFinderPage process parameter and the run panel', () => {
+  it('opens the run panel on the process named in the URL', async () => {
+    renderFinder('/finder/sentinel2_ard?process=ndvi')
     const panel = await runPanel()
     await waitFor(() => expect(panel).toHaveTextContent('NDVI'))
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('leaves the run panel hidden for an unknown tool id', async () => {
-    renderFinder('/finder/sentinel2_ard?tool=no-such-tool')
-    await waitFor(() => expect(toolParam()).toBeNull())
+  it('leaves the run panel hidden for an unknown process id', async () => {
+    renderFinder('/finder/sentinel2_ard?process=no-such-process')
+    await waitFor(() => expect(processParam()).toBeNull())
     expect(queryRunPanel()).toBeNull()
     expect(screen.getByRole('button', { name: 'Processes' })).toBeInTheDocument()
   })

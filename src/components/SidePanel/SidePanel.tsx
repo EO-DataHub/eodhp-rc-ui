@@ -15,7 +15,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({ collection }) => {
   const [searchParams, setSearchParams] = useSearchParams()
   const isDatasetListOpen = useSelector(dataFinderStore, (state) => state.context.isDatasetListOpen)
 
-  // pickDataset opens the dataset list once, e.g. for a tool that runs on several datasets.
+  // pickDataset opens the dataset list once, e.g. for a process that runs on several datasets.
   // The parameter is removed so a refresh does not open the list again.
   useEffect(() => {
     if (!searchParams.has('pickDataset')) return

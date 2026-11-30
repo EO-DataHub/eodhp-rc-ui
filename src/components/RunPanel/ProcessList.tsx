@@ -2,33 +2,33 @@ import React from 'react'
 import { Card, Flex, Heading, Spinner, Text } from '@radix-ui/themes'
 import { useQuery } from '@tanstack/react-query'
 import { fetchItems } from '@/services/processCatalogueService'
-import { isDataFinderTool } from '@/services/notebookVariableResolvers'
+import { isDataFinderProcess } from '@/services/notebookVariableResolvers'
 import { Callout } from '@/components/Callout/Callout'
 import type { Collection, ProcessRecord } from '@/types'
-import { toolRunsOnOpenDataset } from '@/library/integrationTools'
-import { ToolTypeBadge } from './ToolTypeBadge'
+import { processRunsOnOpenDataset } from '@/library/integrationTools'
+import { ProcessTypeBadge } from './ProcessTypeBadge'
 import styles from './RunPanel.module.scss'
 
 // Fetches only the first page: up to 100 workflows and 100 notebooks
-const fetchTools = async (type: 'workflow' | 'notebook') => {
+const fetchProcesses = async (type: 'workflow' | 'notebook') => {
   const { data, error } = await fetchItems({ type, page: 1, pageSize: 100 })
   if (error) throw new Error(error)
   return data?.items ?? []
 }
 
-const ToolEntry = ({ tool, onChoose }: { tool: ProcessRecord; onChoose: () => void }) => (
+const ProcessEntry = ({ process, onChoose }: { process: ProcessRecord; onChoose: () => void }) => (
   <Card asChild variant="surface">
-    <button type="button" className={styles.toolEntry} onClick={onChoose}>
+    <button type="button" className={styles.processEntry} onClick={onChoose}>
       <Flex as="span" direction="column" gap="1">
         <Flex as="span" align="center" justify="between" gap="2">
           <Text size="2" weight="bold">
-            {tool.properties.title}
+            {process.properties.title}
           </Text>
-          <ToolTypeBadge tool={tool} />
+          <ProcessTypeBadge process={process} />
         </Flex>
-        {tool.properties.description && (
+        {process.properties.description && (
           <Text size="1" color="gray">
-            {tool.properties.description}
+            {process.properties.description}
           </Text>
         )}
       </Flex>
@@ -36,21 +36,25 @@ const ToolEntry = ({ tool, onChoose }: { tool: ProcessRecord; onChoose: () => vo
   </Card>
 )
 
-interface ToolListProps {
+interface ProcessListProps {
   collection?: Collection
-  onChooseTool: (tool: ProcessRecord) => void
+  onChooseProcess: (process: ProcessRecord) => void
   headingRef?: React.Ref<HTMLHeadingElement>
 }
 
 /** Lists the workflows and item notebooks for the open dataset, then those for other datasets. */
-export const ToolList: React.FC<ToolListProps> = ({ collection, onChooseTool, headingRef }) => {
+export const ProcessList: React.FC<ProcessListProps> = ({
+  collection,
+  onChooseProcess,
+  headingRef,
+}) => {
   const workflows = useQuery({
-    queryKey: ['DataFinderTools', 'workflow'],
-    queryFn: () => fetchTools('workflow'),
+    queryKey: ['DataFinderProcesses', 'workflow'],
+    queryFn: () => fetchProcesses('workflow'),
   })
   const notebooks = useQuery({
-    queryKey: ['DataFinderTools', 'notebook'],
-    queryFn: () => fetchTools('notebook'),
+    queryKey: ['DataFinderProcesses', 'notebook'],
+    queryFn: () => fetchProcesses('notebook'),
   })
 
   // With no dataset open, every process is listed together
@@ -72,28 +76,36 @@ export const ToolList: React.FC<ToolListProps> = ({ collection, onChooseTool, he
     )
   }
 
-  const tools = [...(workflows.data ?? []), ...(notebooks.data ?? [])].filter(isDataFinderTool)
-  const forThisDataset = tools.filter((tool) => toolRunsOnOpenDataset(tool, collection))
-  const forOtherDatasets = tools.filter((tool) => !toolRunsOnOpenDataset(tool, collection))
+  const processes = [...(workflows.data ?? []), ...(notebooks.data ?? [])].filter(
+    isDataFinderProcess,
+  )
+  const forThisDataset = processes.filter((process) =>
+    processRunsOnOpenDataset(process, collection),
+  )
+  const forOtherDatasets = processes.filter(
+    (process) => !processRunsOnOpenDataset(process, collection),
+  )
   const error = workflows.error ?? notebooks.error
 
-  const renderTools = (list: ProcessRecord[]) =>
-    list.map((tool) => <ToolEntry key={tool.id} tool={tool} onChoose={() => onChooseTool(tool)} />)
+  const renderProcesses = (list: ProcessRecord[]) =>
+    list.map((process) => (
+      <ProcessEntry key={process.id} process={process} onChoose={() => onChooseProcess(process)} />
+    ))
 
   return (
     <Flex direction="column" gap="3">
       {heading}
       {error && <Callout type="error" message={error.message} />}
-      {!error && tools.length === 0 && (
+      {!error && processes.length === 0 && (
         <Callout type="info" message="No workflows or notebooks found." />
       )}
-      {renderTools(forThisDataset)}
+      {renderProcesses(forThisDataset)}
       {forOtherDatasets.length > 0 && (
         <>
           <Heading as="h3" size="3" mt="3">
             Processes for other datasets
           </Heading>
-          {renderTools(forOtherDatasets)}
+          {renderProcesses(forOtherDatasets)}
         </>
       )}
     </Flex>

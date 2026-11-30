@@ -50,8 +50,8 @@ export function isPinSetNotebook(record: ProcessRecord): boolean {
   )
 }
 
-/** Whether the run panel's tool list shows this record. Set notebooks need a saved set, not a single item. */
-export function isDataFinderTool(record: ProcessRecord): boolean {
+/** Whether the run panel's process list shows this record. Set notebooks need a saved set, not a single item. */
+export function isDataFinderProcess(record: ProcessRecord): boolean {
   return (
     record.properties.type === 'workflow' ||
     (record.properties.type === 'notebook' && !isPinSetNotebook(record))

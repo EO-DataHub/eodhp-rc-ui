@@ -9,8 +9,8 @@ import { fetchCollections, fetchUserCollections } from '@/services/collectionSer
 import { fetchItemById, fetchItems } from '@/services/processCatalogueService'
 import { catalogs } from '@/constants/catalogs'
 import {
-  fetchToolByIdFromFixtures,
-  fetchToolsFromFixtures,
+  fetchProcessByIdFromFixtures,
+  fetchProcessesFromFixtures,
   stubBrowserGlobals,
 } from '@/test-data/runWorkflow'
 import { hideRunPanel, runPanel } from '@/test-data/runPanel'
@@ -100,15 +100,15 @@ const renderFinder = (url: string) => {
 }
 
 const datasetList = () => screen.queryByRole('heading', { name: /data collections/i })
-const chosenTool = () => dataFinderStore.getSnapshot().context.chosenTool
+const chosenProcess = () => dataFinderStore.getSnapshot().context.chosenProcess
 
 beforeEach(() => {
   stubBrowserGlobals()
   hideRunPanel()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'closeSecondaryPanel' })
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchToolByIdFromFixtures)
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchProcessByIdFromFixtures)
   vi.mocked(fetchCollections).mockImplementation((catalog) =>
     Promise.resolve(catalog === catalogs[0] ? allCollections : []),
   )
@@ -116,19 +116,19 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
 
 describe('DataFinderPage pickDataset parameter', () => {
-  const pickUrl = '/finder/landsat_c2l2?tool=change-detection&pickDataset=1'
+  const pickUrl = '/finder/landsat_c2l2?process=change-detection&pickDataset=1'
 
-  it("opens the dataset list filtered to the tool's datasets", async () => {
+  it("opens the dataset list filtered to the process's datasets", async () => {
     renderFinder(pickUrl)
 
     await waitFor(() => {
-      expect(chosenTool()?.id).toBe('change-detection')
+      expect(chosenProcess()?.id).toBe('change-detection')
       expect(datasetList()).toBeInTheDocument()
       expect(screen.getByText('Landsat C2 L2')).toBeInTheDocument()
       expect(screen.getByText('Sentinel-2 ARD')).toBeInTheDocument()
@@ -136,19 +136,19 @@ describe('DataFinderPage pickDataset parameter', () => {
     })
   })
 
-  it('removes pickDataset from the URL and keeps the tool', async () => {
+  it('removes pickDataset from the URL and keeps the process', async () => {
     renderFinder(pickUrl)
 
     await waitFor(() => expect(datasetList()).toBeInTheDocument())
     await waitFor(() => expect(searchParams().has('pickDataset')).toBe(false))
-    expect(searchParams().get('tool')).toBe('change-detection')
+    expect(searchParams().get('process')).toBe('change-detection')
     expect(screen.getByTestId('location')).toHaveTextContent('/finder/landsat_c2l2')
   })
 
   it('does not open the dataset list when the URL has no pickDataset', async () => {
-    renderFinder('/finder/landsat_c2l2?tool=change-detection')
+    renderFinder('/finder/landsat_c2l2?process=change-detection')
 
-    await waitFor(() => expect(chosenTool()?.id).toBe('change-detection'))
+    await waitFor(() => expect(chosenProcess()?.id).toBe('change-detection'))
     expect(await screen.findByText('Item results')).toBeInTheDocument()
     expect(datasetList()).toBeNull()
   })
@@ -165,7 +165,7 @@ describe('Run panel on the Data Finder page', () => {
   }
 
   /** Chooses the Landsat-only process, listed under Processes for other datasets on Sentinel-2. */
-  const chooseOtherCollectionTool = async (user: User) => {
+  const chooseOtherCollectionProcess = async (user: User) => {
     const panel = await openPanel(user)
     await user.click(await within(panel).findByText('Landsat surface temperature'))
     await waitFor(() => expect(datasetList()).toBeInTheDocument())
@@ -188,9 +188,9 @@ describe('Run panel on the Data Finder page', () => {
   it("opens the dataset list filtered to the process's datasets for a process for other datasets", async () => {
     const user = userEvent.setup()
     renderFinder('/finder/sentinel2_ard')
-    await chooseOtherCollectionTool(user)
+    await chooseOtherCollectionProcess(user)
 
-    expect(chosenTool()?.id).toBe('landsat-only')
+    expect(chosenProcess()?.id).toBe('landsat-only')
     expect(await screen.findByText('Landsat C2 L2')).toBeInTheDocument()
     expect(screen.queryByText('Sentinel-2 ARD')).toBeNull()
     expect(screen.queryByText('MODIS land surface temperature')).toBeNull()
@@ -200,7 +200,7 @@ describe('Run panel on the Data Finder page', () => {
     const user = userEvent.setup()
     dataFinderStore.send({ type: 'queryFilterChange', queryFilter: cloudFilter })
     renderFinder('/finder/sentinel2_ard')
-    await chooseOtherCollectionTool(user)
+    await chooseOtherCollectionProcess(user)
 
     await screen.findByText('Landsat C2 L2')
     await user.click(screen.getByRole('button', { name: 'Open Landsat C2 L2' }))
@@ -211,7 +211,7 @@ describe('Run panel on the Data Finder page', () => {
     const user = userEvent.setup()
     dataFinderStore.send({ type: 'queryFilterChange', queryFilter: cloudFilter })
     renderFinder('/finder/sentinel2_ard')
-    await chooseOtherCollectionTool(user)
+    await chooseOtherCollectionProcess(user)
 
     await user.click(screen.getByRole('button', { name: /back/i }))
     await waitFor(() => expect(datasetList()).toBeNull())

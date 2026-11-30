@@ -199,13 +199,13 @@ export const pinSetNotebook = withDetails(
 
 export const allNotebooks = [itemNotebook, pinSetNotebook]
 
-export const allTools = [...allWorkflows, multiDatasetWorkflow, ...allNotebooks]
+export const allProcesses = [...allWorkflows, multiDatasetWorkflow, ...allNotebooks]
 
 /** Answers catalogue list requests from the fixtures, filtered by type when one is asked for. */
-export const fetchToolsFromFixtures = (params: { type?: string } = {}) =>
+export const fetchProcessesFromFixtures = (params: { type?: string } = {}) =>
   Promise.resolve({
     data: {
-      items: allTools
+      items: allProcesses
         .filter((record) => !params.type || record.properties.type === params.type)
         .map(listRecord),
     } as never,
@@ -213,8 +213,8 @@ export const fetchToolsFromFixtures = (params: { type?: string } = {}) =>
   })
 
 /** Answers catalogue record requests from the fixtures. Unknown ids are not found. */
-export const fetchToolByIdFromFixtures = (id: string) => {
-  const record = allTools.find((tool) => tool.id === id)
+export const fetchProcessByIdFromFixtures = (id: string) => {
+  const record = allProcesses.find((process) => process.id === id)
   return Promise.resolve(
     record
       ? { data: record, error: null, notFound: false }

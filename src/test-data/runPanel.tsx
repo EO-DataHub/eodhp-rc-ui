@@ -2,7 +2,7 @@ import React from 'react'
 import { act, render, screen, within } from '@testing-library/react'
 import type { Item, ProcessDetail, WorkflowJob } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
-import { allTools, listRecord } from './runWorkflow'
+import { allProcesses, listRecord } from './runWorkflow'
 import { fanOutWorkflows, workflowJob } from './runWorkflowFanOut'
 import { withProviders, type ProviderOptions } from './runWorkflowRender'
 
@@ -60,9 +60,9 @@ export const openRunPanel = ({
 
 export const hideRunPanel = () => dataFinderStore.send({ type: 'hideRunPanel' })
 
-export const chooseTool = (tool: ProcessDetail) =>
+export const chooseProcess = (process: ProcessDetail) =>
   act(() => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(tool) })
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(process) })
   })
 
 /** A Run on choice in the panel. */
@@ -72,9 +72,9 @@ export const sourceRadio = (panel: HTMLElement, name: RegExp) =>
 export const runWorkflowButton = (panel: HTMLElement) =>
   within(panel).getByRole('button', { name: 'Run workflow' })
 
-/** Answers catalogue record requests from every tool fixture. */
-export const fetchAnyToolById = (id: string) => {
-  const record = [...allTools, ...fanOutWorkflows].find((tool) => tool.id === id)
+/** Answers catalogue record requests from every process fixture. */
+export const fetchAnyProcessById = (id: string) => {
+  const record = [...allProcesses, ...fanOutWorkflows].find((process) => process.id === id)
   return Promise.resolve(
     record
       ? { data: record, error: null, notFound: false }

@@ -12,8 +12,8 @@ import { fetchItemById, fetchItems } from '@/services/processCatalogueService'
 import { fetchItem } from '@/services/itemService'
 import {
   anyDatasetWorkflow,
-  fetchToolByIdFromFixtures,
-  fetchToolsFromFixtures,
+  fetchProcessByIdFromFixtures,
+  fetchProcessesFromFixtures,
   ITEM_SELF_HREF,
   item,
   itemNotebook,
@@ -89,30 +89,30 @@ const pinCard = (source: Item) => {
   return dataFinderStore.getSnapshot().context.pinnedItems.find((p) => p.id === source.id)!
 }
 
-const choose = (tool: Parameters<typeof listRecord>[0]) =>
-  act(() => dataFinderStore.send({ type: 'chooseTool', tool: listRecord(tool) }))
+const choose = (process: Parameters<typeof listRecord>[0]) =>
+  act(() => dataFinderStore.send({ type: 'chooseProcess', process: listRecord(process) }))
 
 beforeEach(() => {
   stubBrowserGlobals()
   vi.stubEnv('VITE_HUB_BASE_URL', 'https://hub.example')
   vi.stubEnv('VITE_WORKFLOW_RESULTS_WORKSPACE_NAME', 'wf-ws')
   hideRunPanel()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'closeSecondaryPanel' })
   dataFinderStore.send({ type: 'setCollection', collection })
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchToolByIdFromFixtures)
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchProcessByIdFromFixtures)
   vi.mocked(fetchItem).mockResolvedValue(item)
 })
 
 afterEach(() => {
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.clearAllMocks()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
-describe('ItemCard with no chosen tool', () => {
+describe('ItemCard with no chosen process', () => {
   it('has no Run or Open in button', () => {
     renderCard()
     expect(screen.queryByRole('button', { name: /^run /i })).toBeNull()
@@ -128,10 +128,10 @@ describe('ItemCard with a chosen workflow', () => {
     expect(screen.queryByRole('button', { name: /^open in /i })).toBeNull()
   })
 
-  it('removes the Run button when the tool is cleared', () => {
+  it('removes the Run button when the process is cleared', () => {
     choose(ndviWorkflow)
     renderCard()
-    act(() => dataFinderStore.send({ type: 'clearTool' }))
+    act(() => dataFinderStore.send({ type: 'clearProcess' }))
     expect(screen.queryByRole('button', { name: 'Run NDVI' })).toBeNull()
   })
 })
@@ -151,7 +151,7 @@ describe('ItemCard with a chosen notebook', () => {
   })
 })
 
-describe('Pinned ItemCard with a chosen tool', () => {
+describe('Pinned ItemCard with a chosen process', () => {
   const pinnedSource = {
     ...item,
     id: 'S2B_20250615',
@@ -197,7 +197,7 @@ describe('Pinned ItemCard with a chosen tool', () => {
     dataFinderStore.send({ type: 'clearAllPinnedItems' })
   })
 
-  it('has no Run or Open in button when no tool is chosen', () => {
+  it('has no Run or Open in button when no process is chosen', () => {
     renderPinnedCard()
     expect(screen.queryByRole('button', { name: /^run /i })).toBeNull()
     expect(screen.queryByRole('button', { name: /^open in /i })).toBeNull()
@@ -223,10 +223,10 @@ describe('Pinned ItemCard with a chosen tool', () => {
     expect(screen.getByRole('button', { name: 'Open in NDVI notebook' })).toBeDisabled()
   })
 
-  it('removes the button when the tool is cleared', () => {
+  it('removes the button when the process is cleared', () => {
     choose(ndviWorkflow)
     renderPinnedCard()
-    act(() => dataFinderStore.send({ type: 'clearTool' }))
+    act(() => dataFinderStore.send({ type: 'clearProcess' }))
     expect(screen.queryByRole('button', { name: 'Run NDVI' })).toBeNull()
   })
 })
@@ -277,7 +277,7 @@ describe('ItemCard Open in button sets the item in the run panel', () => {
   })
 })
 
-describe('ItemCard tool buttons for the datasets the tool applies to', () => {
+describe('ItemCard process buttons for the datasets the process applies to', () => {
   const landsat = {
     id: 'landsat_c2l2',
     title: 'Landsat C2 L2',

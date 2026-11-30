@@ -17,16 +17,16 @@ import {
 } from './permalinkRestore'
 import { isCollectionPurchasable } from '@/library/purchasabilityConfig'
 import { fetchItemById } from '@/services/processCatalogueService'
-import { isDataFinderTool } from '@/services/notebookVariableResolvers'
+import { isDataFinderProcess } from '@/services/notebookVariableResolvers'
 
 import styles from './DataFinderPage.module.scss'
 
-const withToolParam = (params: URLSearchParams, toolId: string | undefined) => {
+const withProcessParam = (params: URLSearchParams, processId: string | undefined) => {
   const next = new URLSearchParams(params)
-  if (toolId) {
-    next.set('tool', toolId)
+  if (processId) {
+    next.set('process', processId)
   } else {
-    next.delete('tool')
+    next.delete('process')
   }
   return next
 }
@@ -39,19 +39,19 @@ export const DataFinderPage: React.FC = () => {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const permalinkRestoreDoneRef = useRef(false)
-  // The tool id the page opened with; the URL is left alone until its lookup finishes
-  const initialToolIdRef = useRef(searchParams.get('tool'))
+  // The process id the page opened with; the URL is left alone until its lookup finishes
+  const initialProcessIdRef = useRef(searchParams.get('process'))
   // The saved set to open the run panel on, from the saved set page's Run workflow
   const initialRunSetIdRef = useRef(searchParams.get('runSet'))
   // A ref, not state: it only gates the URL sync effect and must not cause a render of its own
-  const isToolLookupPendingRef = useRef(false)
+  const isProcessLookupPendingRef = useRef(false)
   // setSearchParams changes with every URL change, so the mount-only effect reads it from a ref
   const setSearchParamsRef = useRef(setSearchParams)
   setSearchParamsRef.current = setSearchParams
 
   const collection = useSelector(dataFinderStore, (state) => state.context.collection)
   const collectionRender = useSelector(dataFinderStore, (state) => state.context.collectionRender)
-  const chosenToolId = useSelector(dataFinderStore, (state) => state.context.chosenTool?.id)
+  const chosenProcessId = useSelector(dataFinderStore, (state) => state.context.chosenProcess?.id)
 
   const {
     status: collectionStatus,
@@ -88,29 +88,29 @@ export const DataFinderPage: React.FC = () => {
     // Otherwise still loading, or waiting for sign-in
   }, [collectionPath, collectionStatus, resolvedCollection, isResolvedUserCollection, navigate])
 
-  // Choose the tool named in the URL and open the run panel on it
+  // Choose the process named in the URL and open the run panel on it
   useEffect(() => {
-    const toolId = initialToolIdRef.current
+    const processId = initialProcessIdRef.current
     let isCancelled = false
 
-    if (toolId) {
-      isToolLookupPendingRef.current = true
-      void fetchItemById(toolId).then(({ data, notFound }) => {
+    if (processId) {
+      isProcessLookupPendingRef.current = true
+      void fetchItemById(processId).then(({ data, notFound }) => {
         if (isCancelled) return
-        isToolLookupPendingRef.current = false
+        isProcessLookupPendingRef.current = false
 
-        // The user chose a tool in the run panel while the lookup ran, so keep their choice
-        const toolChosenMeanwhile = dataFinderStore.getSnapshot().context.chosenTool
-        if (toolChosenMeanwhile) {
-          setSearchParamsRef.current((prev) => withToolParam(prev, toolChosenMeanwhile.id), {
+        // The user chose a process in the run panel while the lookup ran, so keep their choice
+        const processChosenMeanwhile = dataFinderStore.getSnapshot().context.chosenProcess
+        if (processChosenMeanwhile) {
+          setSearchParamsRef.current((prev) => withProcessParam(prev, processChosenMeanwhile.id), {
             replace: true,
           })
-        } else if (data && isDataFinderTool(data)) {
-          dataFinderStore.send({ type: 'chooseTool', tool: data })
+        } else if (data && isDataFinderProcess(data)) {
+          dataFinderStore.send({ type: 'chooseProcess', process: data })
           dataFinderStore.send({ type: 'openRunPanel' })
         } else if (notFound || data) {
           // A record the run panel would not list is treated as unknown
-          setSearchParamsRef.current((prev) => withToolParam(prev, undefined), { replace: true })
+          setSearchParamsRef.current((prev) => withProcessParam(prev, undefined), { replace: true })
         }
         // On other failures the parameter stays only until the URL next changes
       })
@@ -139,13 +139,13 @@ export const DataFinderPage: React.FC = () => {
     )
   }, [])
 
-  // Keep the tool parameter in step with the chosen tool, including after a dataset change
+  // Keep the process parameter in step with the chosen process, including after a dataset change
   useEffect(() => {
-    if (isToolLookupPendingRef.current) return
-    if ((searchParams.get('tool') ?? undefined) === chosenToolId) return
+    if (isProcessLookupPendingRef.current) return
+    if ((searchParams.get('process') ?? undefined) === chosenProcessId) return
 
-    setSearchParams((prev) => withToolParam(prev, chosenToolId), { replace: true })
-  }, [chosenToolId, searchParams, setSearchParams])
+    setSearchParams((prev) => withProcessParam(prev, chosenProcessId), { replace: true })
+  }, [chosenProcessId, searchParams, setSearchParams])
 
   // Remove AOI from local storage on mount
   useEffect(() => {

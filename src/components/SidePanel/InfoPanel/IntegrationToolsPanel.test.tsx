@@ -10,8 +10,8 @@ import type { Item } from '@/types'
 import { getAvailableRenders } from '@/library/integrationTools'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import {
-  fetchToolByIdFromFixtures,
-  fetchToolsFromFixtures,
+  fetchProcessByIdFromFixtures,
+  fetchProcessesFromFixtures,
   item,
   itemNotebook,
   landsatWorkflow,
@@ -62,19 +62,19 @@ const renderPanel = () =>
     </MemoryRouter>,
   )
 
-const choose = (tool: Parameters<typeof listRecord>[0]) =>
-  act(() => dataFinderStore.send({ type: 'chooseTool', tool: listRecord(tool) }))
+const choose = (process: Parameters<typeof listRecord>[0]) =>
+  act(() => dataFinderStore.send({ type: 'chooseProcess', process: listRecord(process) }))
 
 beforeEach(() => {
   stubBrowserGlobals()
   hideRunPanel()
-  dataFinderStore.send({ type: 'clearTool' })
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchToolByIdFromFixtures)
+  dataFinderStore.send({ type: 'clearProcess' })
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchProcessByIdFromFixtures)
 })
 
 afterEach(() => {
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
@@ -88,12 +88,12 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
   }
 
   // The panel opens on the process list, and This item is kept for the workflow chosen from it
-  const expectToolListForThisItem = async (
+  const expectProcessListForThisItem = async (
     user: ReturnType<typeof userEvent.setup>,
     panel: HTMLElement,
   ) => {
     await within(panel).findByRole('heading', { name: /^all processes$/i })
-    expect(dataFinderStore.getSnapshot().context.chosenTool).toBeUndefined()
+    expect(dataFinderStore.getSnapshot().context.chosenProcess).toBeUndefined()
 
     await user.click(await within(panel).findByText('NDVI', { exact: true }))
     expect(await within(panel).findByRole('radio', { name: /this item/i })).toBeChecked()
@@ -112,7 +112,7 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
     expect(
       within(panel).queryByRole('heading', { name: /^(all processes|processes for )/i }),
     ).toBeNull()
-    expect(dataFinderStore.getSnapshot().context.chosenTool?.id).toBe(ndviWorkflow.id)
+    expect(dataFinderStore.getSnapshot().context.chosenProcess?.id).toBe(ndviWorkflow.id)
   })
 
   it('opens on the process list with no process selected, and keeps this item for the workflow chosen next', async () => {
@@ -129,14 +129,14 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
     const user = userEvent.setup()
     choose(landsatWorkflow)
     const panel = await runFromWorkflowsTab(user)
-    await expectToolListForThisItem(user, panel)
+    await expectProcessListForThisItem(user, panel)
   })
 
   it('drops a chosen notebook and opens on the process list', async () => {
     const user = userEvent.setup()
     choose(itemNotebook)
     const panel = await runFromWorkflowsTab(user)
-    await expectToolListForThisItem(user, panel)
+    await expectProcessListForThisItem(user, panel)
   })
 })
 
@@ -174,18 +174,18 @@ describe('IntegrationToolsPanel with a chosen notebook', () => {
     expect(within(jupyter).queryAllByRole('radio')).toHaveLength(0)
   })
 
-  it('brings the notebook select back when the tool is cleared', async () => {
+  it('brings the notebook select back when the process is cleared', async () => {
     const user = userEvent.setup()
     choose(itemNotebook)
     renderPanel()
     await settle()
-    act(() => dataFinderStore.send({ type: 'clearTool' }))
+    act(() => dataFinderStore.send({ type: 'clearProcess' }))
     await user.click(screen.getByRole('tab', { name: /jupyter/i }))
     expect(await screen.findByRole('radio', { name: /ndvi notebook/i })).toBeInTheDocument()
   })
 })
 
-describe('IntegrationToolsPanel with no chosen tool', () => {
+describe('IntegrationToolsPanel with no chosen process', () => {
   it('opens on the Desktop GIS tab', () => {
     renderPanel()
     expect(screen.getByRole('tab', { name: /desktop gis/i })).toHaveAttribute(
@@ -223,7 +223,7 @@ describe('IntegrationToolsPanel with a chosen notebook that does not apply to th
       </MemoryRouter>,
     )
 
-  it('shows the notebook select, as with no tool chosen', async () => {
+  it('shows the notebook select, as with no process chosen', async () => {
     const user = userEvent.setup()
     choose(itemNotebook)
     renderSentinel1Panel()
@@ -233,7 +233,7 @@ describe('IntegrationToolsPanel with a chosen notebook that does not apply to th
     expect(await within(jupyter).findByRole('radio', { name: /ndvi notebook/i })).not.toBeChecked()
   })
 
-  it('does not offer a chosen workflow that does not apply, as with no tool chosen', async () => {
+  it('does not offer a chosen workflow that does not apply, as with no process chosen', async () => {
     const user = userEvent.setup()
     choose(ndviWorkflow)
     renderSentinel1Panel()

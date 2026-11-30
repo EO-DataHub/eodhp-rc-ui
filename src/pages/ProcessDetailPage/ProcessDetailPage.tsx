@@ -8,14 +8,14 @@ import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { isPinSetNotebook } from '@/services/notebookVariableResolvers'
 
 /**
- * The Data Finder at the tool's first dataset with the tool chosen, or the dataset list.
- * A tool with several datasets opens the Data Finder's dataset list so the user can pick one.
+ * The Data Finder at the process's first dataset with the process chosen, or the dataset list.
+ * A process with several datasets opens the Data Finder's dataset list so the user can pick one.
  */
-const finderUrlFor = (tool: ProcessDetail) => {
-  const collections = tool.properties.applicableCollections ?? []
+const finderUrlFor = (process: ProcessDetail) => {
+  const collections = process.properties.applicableCollections ?? []
   if (collections.length === 0) return '/'
 
-  const params = new URLSearchParams({ tool: tool.id })
+  const params = new URLSearchParams({ process: process.id })
   if (collections.length > 1) params.set('pickDataset', '1')
   return `/finder/${collections[0]}?${params.toString()}`
 }

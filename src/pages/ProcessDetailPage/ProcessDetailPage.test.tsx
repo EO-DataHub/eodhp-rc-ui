@@ -94,7 +94,7 @@ describe('ProcessDetailPage for a workflow', () => {
   it("goes to the Data Finder at the workflow's dataset with the workflow chosen", async () => {
     renderPage(ndviWorkflow)
     fireEvent.click(await runButton())
-    expect(await destination()).toBe('/finder/sentinel2_ard?tool=ndvi')
+    expect(await destination()).toBe('/finder/sentinel2_ard?process=ndvi')
   })
 
   it("goes to the workflow's first dataset and asks the user to pick one when there are several", async () => {
@@ -102,7 +102,7 @@ describe('ProcessDetailPage for a workflow', () => {
     fireEvent.click(await runButton())
     expect(await destinationParts()).toEqual({
       pathname: '/finder/landsat_c2l2',
-      params: { tool: 'change-detection', pickDataset: '1' },
+      params: { process: 'change-detection', pickDataset: '1' },
     })
   })
 
@@ -112,7 +112,7 @@ describe('ProcessDetailPage for a workflow', () => {
     expect((await destinationParts()).params).not.toHaveProperty('pickDataset')
   })
 
-  it('goes to the dataset list with no tool chosen when the workflow names no dataset', async () => {
+  it('goes to the dataset list with no process chosen when the workflow names no dataset', async () => {
     renderPage(anyDatasetWorkflow)
     fireEvent.click(await runButton())
     expect(await destination()).toBe('/')
@@ -148,7 +148,7 @@ describe('ProcessDetailPage for an item notebook', () => {
   it("goes to the Data Finder at the notebook's dataset with the notebook chosen", async () => {
     renderPage(itemNotebook)
     fireEvent.click(await openInFinderButton())
-    expect(await destination()).toBe('/finder/sentinel2_ard?tool=ndvi_notebook')
+    expect(await destination()).toBe('/finder/sentinel2_ard?process=ndvi_notebook')
   })
 
   it("goes to the notebook's first dataset and asks the user to pick one when there are several", async () => {
@@ -163,7 +163,7 @@ describe('ProcessDetailPage for an item notebook', () => {
     fireEvent.click(await openInFinderButton())
     expect(await destinationParts()).toEqual({
       pathname: '/finder/sentinel-2-c1-l2a',
-      params: { tool: 'ndvi_notebook', pickDataset: '1' },
+      params: { process: 'ndvi_notebook', pickDataset: '1' },
     })
   })
 
@@ -173,7 +173,7 @@ describe('ProcessDetailPage for an item notebook', () => {
     expect((await destinationParts()).params).not.toHaveProperty('pickDataset')
   })
 
-  it('goes to the dataset list with no tool chosen when the notebook names no dataset', async () => {
+  it('goes to the dataset list with no process chosen when the notebook names no dataset', async () => {
     const anyDatasetNotebook: ProcessDetail = {
       ...itemNotebook,
       properties: { ...itemNotebook.properties, applicableCollections: [] },

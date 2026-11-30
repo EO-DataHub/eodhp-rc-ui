@@ -10,64 +10,64 @@ import {
 } from '@/test-data/runWorkflow'
 import dataFinderStore from './useFinderStore'
 
-const chosenTool = () => dataFinderStore.getSnapshot().context.chosenTool
+const chosenProcess = () => dataFinderStore.getSnapshot().context.chosenProcess
 
 const collection = { id: 'landsat_c2l2', links: [] } as unknown as Collection
 const render: StacRender = { id: 'rgb', title: 'RGB', assets: [] }
 
 beforeEach(() => {
   stubBrowserGlobals()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('dataFinderStore chosen tool', () => {
-  it('has no chosen tool to start with', () => {
-    expect(chosenTool()).toBeUndefined()
+describe('dataFinderStore chosen process', () => {
+  it('has no chosen process to start with', () => {
+    expect(chosenProcess()).toBeUndefined()
   })
 
-  it('sets the chosen tool', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
-    expect(chosenTool()?.id).toBe('ndvi')
+  it('sets the chosen process', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('replaces the chosen tool with a new one', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(itemNotebook) })
-    expect(chosenTool()?.id).toBe('ndvi_notebook')
+  it('replaces the chosen process with a new one', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(itemNotebook) })
+    expect(chosenProcess()?.id).toBe('ndvi_notebook')
   })
 
-  it('clears the chosen tool', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
-    dataFinderStore.send({ type: 'clearTool' })
-    expect(chosenTool()).toBeUndefined()
+  it('clears the chosen process', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
+    dataFinderStore.send({ type: 'clearProcess' })
+    expect(chosenProcess()).toBeUndefined()
   })
 
-  it('keeps the chosen tool when the dataset changes', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('keeps the chosen process when the dataset changes', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({ type: 'setCollection', collection })
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('keeps the chosen tool when the filters change', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('keeps the chosen process when the filters change', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { op: '=' } })
     dataFinderStore.send({ type: 'queryFilterChange', queryFilter: undefined })
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('keeps the chosen tool when an area is drawn or removed', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('keeps the chosen process when an area is drawn or removed', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({ type: 'drawCreateOrUpdate', mapEvent: { features: [aoi] } })
     dataFinderStore.send({ type: 'storeAoi', aoi: undefined })
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('keeps the chosen tool when items are pinned', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('keeps the chosen process when items are pinned', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({
       type: 'addPinnedItem',
       item,
@@ -77,14 +77,14 @@ describe('dataFinderStore chosen tool', () => {
       collectionName: 'Sentinel-2 ARD',
     })
     dataFinderStore.send({ type: 'clearAllPinnedItems' })
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 
-  it('keeps the chosen tool when a side panel opens and closes', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('keeps the chosen process when a side panel opens and closes', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({ type: 'toggleIntegrationToolsPanel', item })
     dataFinderStore.send({ type: 'closeSecondaryPanel' })
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 })
 
@@ -110,11 +110,11 @@ describe('dataFinderStore run panel', () => {
     expect(panel()).toEqual({ isRunPanelOpen: true, runSource: 'pinned' })
   })
 
-  it('keeps the chosen tool when the panel is hidden', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('keeps the chosen process when the panel is hidden', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({ type: 'openRunPanel' })
     dataFinderStore.send({ type: 'hideRunPanel' })
-    expect(chosenTool()?.id).toBe('ndvi')
+    expect(chosenProcess()?.id).toBe('ndvi')
   })
 })
 
@@ -141,8 +141,8 @@ describe('dataFinderStore run panel events', () => {
     expect(context()).toMatchObject({ runSource: 'set', runSetId: 'set-1' })
   })
 
-  it('resets the tool, source, item and jobs and puts the run panel on top in one event', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+  it('resets the process, source, item and jobs and puts the run panel on top in one event', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     dataFinderStore.send({ type: 'openRunPanel', item })
     dataFinderStore.send({ type: 'addVisitJobs', jobs: [visitJob] })
     dataFinderStore.send({ type: 'setSecondaryPanel', panel: 'query-filters' })
@@ -151,7 +151,7 @@ describe('dataFinderStore run panel events', () => {
     dataFinderStore.send({ type: 'resetRunPanel' })
 
     expect(context()).toMatchObject({
-      chosenTool: undefined,
+      chosenProcess: undefined,
       isRunPanelOpen: false,
       runSource: undefined,
       runItem: undefined,

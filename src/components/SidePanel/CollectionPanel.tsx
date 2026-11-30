@@ -15,7 +15,7 @@ import { CollectionFilterPanel } from './FilterPanel/CollectionFilterPanel'
 import { Callout } from '../Callout/Callout'
 import { useAnalyticsActions } from '@/hooks/useGoogleAnalyticsActions'
 import { getCollectionFinderUrl } from '@/library/catalogUtils'
-import { toolAppliesTo } from '@/library/integrationTools'
+import { processAppliesTo } from '@/library/integrationTools'
 import { getDefaultQATab } from '@/library/collectionQuality'
 import dataFinderStore, { type CollectionInfoTab } from '@/pages/DataFinderPage/useFinderStore'
 import { useSelector } from '@xstate/store/react'
@@ -119,23 +119,23 @@ export const CollectionPanel: React.FC<CollectionPanelProps> = ({
     (state) => state.context.isUserCollection,
   )
 
-  // While a tool is chosen, offer only the datasets it can run on
-  const chosenTool = useSelector(dataFinderStore, (state) => state.context.chosenTool)
-  const appliesToChosenTool = useCallback(
-    (collection: Collection) => !chosenTool || toolAppliesTo(chosenTool, collection.id),
-    [chosenTool],
+  // While a process is chosen, offer only the datasets it can run on
+  const chosenProcess = useSelector(dataFinderStore, (state) => state.context.chosenProcess)
+  const appliesToChosenProcess = useCallback(
+    (collection: Collection) => !chosenProcess || processAppliesTo(chosenProcess, collection.id),
+    [chosenProcess],
   )
   const filteredCollections = useMemo(
-    () => allFilteredCollections.filter(appliesToChosenTool),
-    [allFilteredCollections, appliesToChosenTool],
+    () => allFilteredCollections.filter(appliesToChosenProcess),
+    [allFilteredCollections, appliesToChosenProcess],
   )
   const groupedByCollections = useMemo(
     () =>
       allGroupedByCollections.map((group) => ({
         ...group,
-        collections: group.collections.filter(appliesToChosenTool),
+        collections: group.collections.filter(appliesToChosenProcess),
       })),
-    [allGroupedByCollections, appliesToChosenTool],
+    [allGroupedByCollections, appliesToChosenProcess],
   )
 
   const navigate = useNavigate()

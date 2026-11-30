@@ -42,7 +42,7 @@ import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
 import { useAnalyticsActions } from '@/hooks/useGoogleAnalyticsActions'
 import { extractWorkspaceFromCollection } from '@/library/catalogUtils'
 import Legend from './Legend'
-import { supportsIntegrationTools, toolAppliesTo } from '@/library/integrationTools'
+import { supportsIntegrationTools, processAppliesTo } from '@/library/integrationTools'
 import { isCollectionPurchasable } from '@/library/purchasabilityConfig'
 
 interface ItemCardProps {
@@ -196,18 +196,18 @@ const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
   }, [isUserCollection, item.isUserCollection])
 
   const queryFilter = useSelector(dataFinderStore, (state) => state.context.queryFilter)
-  const chosenTool = useSelector(dataFinderStore, (state) => state.context.chosenTool)
+  const chosenProcess = useSelector(dataFinderStore, (state) => state.context.chosenProcess)
   const pinnedItems = useSelector(dataFinderStore, (state) => state.context.pinnedItems)
 
   const [itemRender, setItemRender] = useState(collectionRender)
 
-  // A chosen tool for this item's dataset can run on it. Notebooks open the items Integration Tools supports.
-  const chosenToolApplies = !!chosenTool && toolAppliesTo(chosenTool, item.collection)
-  const runButtonVerb = !chosenToolApplies
+  // A chosen process for this item's dataset can run on it. Notebooks open the items Integration Tools supports.
+  const chosenProcessApplies = !!chosenProcess && processAppliesTo(chosenProcess, item.collection)
+  const runButtonVerb = !chosenProcessApplies
     ? undefined
-    : chosenTool.properties.type === 'workflow'
+    : chosenProcess.properties.type === 'workflow'
       ? 'Run'
-      : chosenTool.properties.type === 'notebook' && supportsIntegrationTools(item, itemRender)
+      : chosenProcess.properties.type === 'notebook' && supportsIntegrationTools(item, itemRender)
         ? 'Open in'
         : undefined
 
@@ -465,7 +465,7 @@ const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
           </Flex>
         )}
         <Legend item={item} />
-        {runButtonVerb && chosenTool && (
+        {runButtonVerb && chosenProcess && (
           <Flex justify="end" pt="2">
             <Button
               size="1"
@@ -473,7 +473,7 @@ const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
               disabled={!isAuthenticated}
               onClick={() => dataFinderStore.send({ type: 'openRunPanel', item })}
             >
-              {runButtonVerb} {chosenTool.properties.title}
+              {runButtonVerb} {chosenProcess.properties.title}
             </Button>
           </Flex>
         )}

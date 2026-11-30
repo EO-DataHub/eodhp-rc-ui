@@ -4,10 +4,10 @@ import userEvent from '@testing-library/user-event'
 import type { Item } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { fetchItemById, fetchItems } from '@/services/processCatalogueService'
-import { fetchToolsFromFixtures, stubBrowserGlobals } from '@/test-data/runWorkflow'
+import { fetchProcessesFromFixtures, stubBrowserGlobals } from '@/test-data/runWorkflow'
 import { clearPins, fanOutItems, pinItems, sentinelCollection } from '@/test-data/runWorkflowFanOut'
 import {
-  fetchAnyToolById,
+  fetchAnyProcessById,
   hideRunPanel,
   openRunPanel,
   renderWithRunPanel,
@@ -50,17 +50,17 @@ beforeEach(() => {
   stubBrowserGlobals()
   hideRunPanel()
   clearPins()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'setCollection', collection: sentinelCollection })
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyToolById)
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
   pinItems(fanOutItems(3))
 })
 
 afterEach(() => {
   hideRunPanel()
   clearPins()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })

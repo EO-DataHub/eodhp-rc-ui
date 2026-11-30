@@ -19,8 +19,8 @@ import {
   summaryOf,
 } from '@/test-data/runWorkflowFanOut'
 import { withProviders } from '@/test-data/runWorkflowRender'
-import { fetchToolsFromFixtures } from '@/test-data/runWorkflow'
-import { fetchAnyToolById, jobsResponse, queryRunPanel } from '@/test-data/runPanel'
+import { fetchProcessesFromFixtures } from '@/test-data/runWorkflow'
+import { fetchAnyProcessById, jobsResponse, queryRunPanel } from '@/test-data/runPanel'
 import { fetchItemById, fetchItems } from '@/services/processCatalogueService'
 import { fetchCalledJobs, fetchJobsForWorkspace } from '@/services/workflowJobService'
 import { DataFinderPage } from '@/pages/DataFinderPage/DataFinderPage'
@@ -115,7 +115,7 @@ beforeEach(() => {
   stubPointerApis()
   vi.stubEnv('VITE_HUB_BASE_URL', 'https://hub.example')
   clearPins()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'hideRunPanel' })
 
   vi.mocked(fetchSavedSet).mockResolvedValue(set)
@@ -131,8 +131,8 @@ beforeEach(() => {
     ),
   )
   vi.mocked(fetchCollectionByUrl).mockResolvedValue(sentinelCollection)
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyToolById)
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
   vi.mocked(fetchJobsForWorkspace).mockResolvedValue(jobsResponse([]))
   vi.mocked(fetchCalledJobs).mockResolvedValue(jobsResponse([]))
 })

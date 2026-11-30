@@ -30,7 +30,7 @@ import {
   workspaceCollection,
 } from '@/test-data/runWorkflowFanOut'
 import { withProviders } from '@/test-data/runWorkflowRender'
-import { fetchAnyToolById } from '@/test-data/runPanel'
+import { fetchAnyProcessById } from '@/test-data/runPanel'
 import { findBlocker } from '@/library/workflowRunChecks'
 import { useWorkflowRun, type RunSource, type WorkflowRun } from './useWorkflowRun'
 
@@ -108,7 +108,7 @@ beforeEach(() => {
   dataFinderStore.send({ type: 'setCollection', collection: sentinelCollection })
   dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { limit: 100 } })
 
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyToolById)
+  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
   vi.mocked(searchItems).mockResolvedValue(results)
   vi.mocked(fetchSavedSets).mockResolvedValue([summaryOf(set)])
   vi.mocked(fetchSavedSet).mockResolvedValue(set)

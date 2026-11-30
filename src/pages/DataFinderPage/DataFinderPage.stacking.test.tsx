@@ -3,11 +3,11 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fetchItemById, fetchItems } from '@/services/processCatalogueService'
 import { fetchCalledJobs, fetchJobsForWorkspace } from '@/services/workflowJobService'
-import { fetchToolsFromFixtures, stubBrowserGlobals } from '@/test-data/runWorkflow'
+import { fetchProcessesFromFixtures, stubBrowserGlobals } from '@/test-data/runWorkflow'
 import { fanOutItem, sentinelCollection } from '@/test-data/runWorkflowFanOut'
 import { withProviders } from '@/test-data/runWorkflowRender'
 import {
-  fetchAnyToolById,
+  fetchAnyProcessById,
   hideRunPanel,
   jobsResponse,
   openRunPanel,
@@ -93,11 +93,11 @@ beforeAll(() => {
 beforeEach(() => {
   stubBrowserGlobals()
   hideRunPanel()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'closeSecondaryPanel' })
   dataFinderStore.send({ type: 'setCollection', collection: sentinelCollection })
-  vi.mocked(fetchItems).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyToolById)
+  vi.mocked(fetchItems).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
   vi.mocked(fetchJobsForWorkspace).mockResolvedValue(jobsResponse([]))
   vi.mocked(fetchCalledJobs).mockResolvedValue(jobsResponse([]))
 })

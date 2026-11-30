@@ -23,24 +23,24 @@ const permalinkParams = () => {
 beforeEach(() => {
   stubBrowserGlobals()
   dataFinderStore.send({ type: 'mapLoad', mapInstance })
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
 })
 
 afterEach(() => {
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'mapLoad', mapInstance: undefined })
   vi.unstubAllGlobals()
 })
 
-describe('usePermalink with a chosen tool', () => {
-  it('adds the chosen tool to the link', () => {
-    dataFinderStore.send({ type: 'chooseTool', tool: listRecord(ndviWorkflow) })
+describe('usePermalink with a chosen process', () => {
+  it('adds the chosen process to the link', () => {
+    dataFinderStore.send({ type: 'chooseProcess', process: listRecord(ndviWorkflow) })
     const params = permalinkParams()
-    expect(params.get('tool')).toBe('ndvi')
+    expect(params.get('process')).toBe('ndvi')
     expect(params.get('items')).toContain(item.id)
   })
 
-  it('leaves the tool out when none is chosen', () => {
-    expect(permalinkParams().has('tool')).toBe(false)
+  it('leaves the process out when none is chosen', () => {
+    expect(permalinkParams().has('process')).toBe(false)
   })
 })

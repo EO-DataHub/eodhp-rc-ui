@@ -28,17 +28,17 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
  * store, so it stays while the panel is hidden and item cards can set it.
  */
 export const WorkflowRunForm: React.FC<{
-  tool: ProcessRecord
+  process: ProcessRecord
   /** Shows the Workflow outputs tab, on the job's view when the run started one job. */
   onViewOutputs: (jobId?: string) => void
-}> = ({ tool, onViewOutputs }) => {
+}> = ({ process, onViewOutputs }) => {
   const queryClient = useQueryClient()
   const runSource = useSelector(dataFinderStore, (state) => state.context.runSource)
   const runItem = useSelector(dataFinderStore, (state) => state.context.runItem)
   const runSetId = useSelector(dataFinderStore, (state) => state.context.runSetId)
 
   const run = useWorkflowRun({
-    workflow: tool,
+    workflow: process,
     item: runItem,
     source: runSource ?? (runItem ? 'item' : 'pinned'),
     onSourceChange: (source) => dataFinderStore.send({ type: 'setRunSource', source }),
@@ -53,7 +53,7 @@ export const WorkflowRunForm: React.FC<{
               {
                 jobId,
                 itemId: item.id,
-                workflowId: tool.id,
+                workflowId: process.id,
                 workflowTitle: run.workflowTitle,
                 startedAt,
               },

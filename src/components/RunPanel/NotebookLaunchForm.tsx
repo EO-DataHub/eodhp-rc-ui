@@ -5,7 +5,7 @@ import type { ProcessRecord } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useNotebookLaunch } from '@/hooks/useNotebookLaunch'
-import { getHubApiOrigin, toolAppliesTo } from '@/library/integrationTools'
+import { getHubApiOrigin, processAppliesTo } from '@/library/integrationTools'
 
 // The notebook is passed in, so the hook fetches no list to filter
 const anyNotebook = () => true
@@ -14,13 +14,13 @@ const anyNotebook = () => true
  * Opens a notebook in Jupyter with the item chosen on a card. The item follows the cards'
  * Open in buttons through the store.
  */
-export const NotebookLaunchForm: React.FC<{ tool: ProcessRecord }> = ({ tool }) => {
+export const NotebookLaunchForm: React.FC<{ process: ProcessRecord }> = ({ process }) => {
   const { isAuthenticated, currentWorkspace, token, userInfo } = useContext(AuthenticationContext)
   const runItem = useSelector(dataFinderStore, (state) => state.context.runItem)
   // An item chosen for another process may be from a dataset this notebook does not open
-  const item = runItem && toolAppliesTo(tool, runItem.collection) ? runItem : undefined
+  const item = runItem && processAppliesTo(process, runItem.collection) ? runItem : undefined
   const aoi = useSelector(dataFinderStore, (state) => state.context.aoi)
-  const title = tool.properties.title
+  const title = process.properties.title
 
   const [includeAoi, setIncludeAoi] = useState(!!aoi)
   useEffect(() => {
@@ -44,7 +44,7 @@ export const NotebookLaunchForm: React.FC<{ tool: ProcessRecord }> = ({ tool }) 
   const { launch, isLaunching, launchError } = useNotebookLaunch({
     enabled: !!item,
     filterNotebooks: anyNotebook,
-    notebook: tool,
+    notebook: process,
     context,
     token,
     currentWorkspace,

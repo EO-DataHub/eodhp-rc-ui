@@ -313,13 +313,15 @@ export function supportsIntegrationTools(item: Item, itemRender?: StacRender | u
   })
 }
 
-/** A tool applies to a dataset when it names that dataset or names no dataset. */
-export function toolAppliesTo(tool: ProcessRecord, collectionId?: string): boolean {
-  const collections = tool.properties.applicableCollections
+/** A process applies to a dataset when it names that dataset or names no dataset. */
+export function processAppliesTo(process: ProcessRecord, collectionId?: string): boolean {
+  const collections = process.properties.applicableCollections
   if (!collections?.length) return true
   return !!collectionId && collections.includes(collectionId)
 }
 
-/** Whether a tool runs on the open dataset. With no dataset open, every tool counts. */
-export const toolRunsOnOpenDataset = (tool: ProcessRecord, collection: Collection | undefined) =>
-  !collection || toolAppliesTo(tool, collection.id)
+/** Whether a process runs on the open dataset. With no dataset open, every process counts. */
+export const processRunsOnOpenDataset = (
+  process: ProcessRecord,
+  collection: Collection | undefined,
+) => !collection || processAppliesTo(process, collection.id)

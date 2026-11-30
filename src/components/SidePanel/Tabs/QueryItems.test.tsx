@@ -10,7 +10,7 @@ import { fetchWorkspaceTokens } from '@/services/workspaceTokenService'
 import { PAGE_SIZE } from '@/hooks/useItemsQuery'
 import {
   anyDatasetWorkflow,
-  fetchToolsFromFixtures,
+  fetchProcessesFromFixtures,
   ndviWorkflow,
   stubBrowserGlobals,
 } from '@/test-data/runWorkflow'
@@ -21,8 +21,8 @@ import {
   sentItemLinks,
 } from '@/test-data/runWorkflowFanOut'
 import {
-  chooseTool,
-  fetchAnyToolById,
+  chooseProcess,
+  fetchAnyProcessById,
   hideRunPanel,
   openRunPanel,
   renderWithRunPanel,
@@ -75,14 +75,14 @@ beforeEach(() => {
   vi.stubEnv('VITE_HUB_BASE_URL', 'https://hub.example')
   vi.stubEnv('VITE_WORKFLOW_RESULTS_WORKSPACE_NAME', 'wf-ws')
   hideRunPanel()
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   dataFinderStore.send({ type: 'clearAllPinnedItems' })
   dataFinderStore.send({ type: 'storeAoi', aoi: undefined })
   dataFinderStore.send({ type: 'setCollection', collection: sentinelCollection })
   dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { limit: 100 } })
 
-  vi.mocked(fetchCatalogue).mockImplementation(fetchToolsFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyToolById)
+  vi.mocked(fetchCatalogue).mockImplementation(fetchProcessesFromFixtures)
+  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
   vi.mocked(searchItems).mockResolvedValue(results)
   vi.mocked(fetchWorkspaceTokens).mockResolvedValue({ access: 'ws-token' } as never)
   vi.mocked(launchWorkflow).mockResolvedValue({
@@ -93,7 +93,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  dataFinderStore.send({ type: 'clearTool' })
+  dataFinderStore.send({ type: 'clearProcess' })
   vi.clearAllMocks()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -121,7 +121,7 @@ describe('Run panel on all results next to the Items tab', () => {
 
   it('runs one job for every result of the search, not only the page shown', async () => {
     const user = userEvent.setup()
-    chooseTool(anyDatasetWorkflow)
+    chooseProcess(anyDatasetWorkflow)
     const panel = await openOnResults()
     await waitFor(() =>
       expect(panel).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
@@ -135,7 +135,7 @@ describe('Run panel on all results next to the Items tab', () => {
   })
 
   it('does not fetch the results again when the panel opens', async () => {
-    chooseTool(ndviWorkflow)
+    chooseProcess(ndviWorkflow)
     const panel = await openOnResults()
     await within(panel).findByRole('button', { name: 'Run workflow' })
     // Give any refetch time to start

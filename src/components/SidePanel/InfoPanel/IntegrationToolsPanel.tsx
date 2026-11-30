@@ -20,7 +20,7 @@ import {
   getHubApiOrigin,
   getTitilerXyzUrl,
   supportsIntegrationTools,
-  toolAppliesTo,
+  processAppliesTo,
 } from '@/library/integrationTools'
 import { toast } from 'react-toastify'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
@@ -295,8 +295,8 @@ const WorkflowsTab: React.FC<{ item: Item; workflow?: ProcessRecord }> = ({ item
             size="2"
             disabled={!isAuthenticated}
             onClick={() => {
-              // A chosen tool that doesn't apply here would open the panel on it, so drop it
-              if (!workflow) dataFinderStore.send({ type: 'clearTool' })
+              // A chosen process that doesn't apply here would open the panel on it, so drop it
+              if (!workflow) dataFinderStore.send({ type: 'clearProcess' })
               dataFinderStore.send({ type: 'openRunPanel', item })
             }}
           >
@@ -519,17 +519,17 @@ export const IntegrationToolsPanel: React.FC<IntegrationToolsPanelProps> = ({ it
   // Get the item's render if it exists (for pinned items or items with attached render)
   const itemRender = item?.render
   const collection = useSelector(dataFinderStore, ({ context }) => context.collection)
-  const chosenTool = useSelector(dataFinderStore, ({ context }) => context.chosenTool)
+  const chosenProcess = useSelector(dataFinderStore, ({ context }) => context.chosenProcess)
   const notebookCollection = item?.collectionRef ?? collection
   const itemDatasetId = item?.collectionRef?.id ?? item?.collection
-  // A chosen tool that does not apply to the item's dataset is not preselected
+  // A chosen process that does not apply to the item's dataset is not preselected
   const chosenWorkflow =
-    chosenTool?.properties.type === 'workflow' && toolAppliesTo(chosenTool, itemDatasetId)
-      ? chosenTool
+    chosenProcess?.properties.type === 'workflow' && processAppliesTo(chosenProcess, itemDatasetId)
+      ? chosenProcess
       : undefined
   const chosenNotebook =
-    chosenTool?.properties.type === 'notebook' && toolAppliesTo(chosenTool, itemDatasetId)
-      ? chosenTool
+    chosenProcess?.properties.type === 'notebook' && processAppliesTo(chosenProcess, itemDatasetId)
+      ? chosenProcess
       : undefined
 
   // Don't render if item doesn't support integration tools
@@ -564,7 +564,7 @@ export const IntegrationToolsPanel: React.FC<IntegrationToolsPanelProps> = ({ it
           <Box pt="6">
             {/* Keyed so a new item or a new chosen notebook opens on its tab again */}
             <Tabs.Root
-              key={`${item.id}-${chosenTool?.id ?? ''}`}
+              key={`${item.id}-${chosenProcess?.id ?? ''}`}
               defaultValue={chosenNotebook ? 'jupyter' : 'desktop-gis'}
             >
               <Tabs.List>

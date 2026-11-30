@@ -4,62 +4,62 @@ import { Cross1Icon, MixerHorizontalIcon } from '@radix-ui/react-icons'
 import { useSelector } from '@xstate/store/react'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import type { ProcessRecord } from '@/types'
-import { ToolList } from './ToolList'
+import { ProcessList } from './ProcessList'
 import { useRunPanelJobs } from '@/hooks/useRunPanelJobs'
 import { WorkflowRunForm } from './WorkflowRunForm'
 import { WorkflowOutputsTab } from './WorkflowOutputsTab'
 import { NotebookLaunchForm } from './NotebookLaunchForm'
-import { ToolTypeBadge } from './ToolTypeBadge'
+import { ProcessTypeBadge } from './ProcessTypeBadge'
 import { runPanelBadgeText } from './runPanelText'
-import { toolRunsOnOpenDataset } from '@/library/integrationTools'
+import { processRunsOnOpenDataset } from '@/library/integrationTools'
 import styles from './RunPanel.module.scss'
 
-const ChosenTool = ({
-  tool,
+const ChosenProcess = ({
+  process,
   headingRef,
 }: {
-  tool: ProcessRecord
+  process: ProcessRecord
   headingRef: React.Ref<HTMLHeadingElement>
 }) => (
   <Flex direction="column" gap="2">
     <Flex align="start" justify="between" gap="2">
       <Flex direction="column" gap="1">
         <Heading as="h2" size="4" tabIndex={-1} ref={headingRef}>
-          {tool.properties.title}
+          {process.properties.title}
         </Heading>
         <Box>
-          <ToolTypeBadge tool={tool} />
+          <ProcessTypeBadge process={process} />
         </Box>
       </Flex>
       <Button
         size="1"
         variant="soft"
         color="gray"
-        onClick={() => dataFinderStore.send({ type: 'clearTool' })}
+        onClick={() => dataFinderStore.send({ type: 'clearProcess' })}
       >
-        Clear {tool.properties.title}
+        Clear {process.properties.title}
       </Button>
     </Flex>
-    {tool.properties.description && (
+    {process.properties.description && (
       <Text size="2" color="gray">
-        {tool.properties.description}
+        {process.properties.description}
       </Text>
     )}
   </Flex>
 )
 
-type PanelTab = 'tools' | 'outputs'
+type PanelTab = 'processes' | 'outputs'
 
 /** The Data Finder's panel for choosing and running a process, docked on the right of the map. */
 export const RunPanel: React.FC = () => {
   const isOpen = useSelector(dataFinderStore, (state) => state.context.isRunPanelOpen)
   const isOnTop = useSelector(dataFinderStore, (state) => state.context.topPanel === 'run')
-  const chosenTool = useSelector(dataFinderStore, (state) => state.context.chosenTool)
+  const chosenProcess = useSelector(dataFinderStore, (state) => state.context.chosenProcess)
   const collection = useSelector(dataFinderStore, (state) => state.context.collection)
   const runSource = useSelector(dataFinderStore, (state) => state.context.runSource)
   const runItem = useSelector(dataFinderStore, (state) => state.context.runItem)
   const pinnedCount = useSelector(dataFinderStore, (state) => state.context.pinnedItems.length)
-  const [tab, setTab] = useState<PanelTab>('tools')
+  const [tab, setTab] = useState<PanelTab>('processes')
 
   const { sharedQuery, userQuery, allJobs, sharedJobs, visitJobs } = useRunPanelJobs(
     isOpen && tab === 'outputs',
@@ -79,7 +79,7 @@ export const RunPanel: React.FC = () => {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const openButtonRef = useRef<HTMLButtonElement>(null)
   const wasOpenRef = useRef(isOpen)
-  const shownToolRef = useRef(chosenTool?.id)
+  const shownProcessRef = useRef(chosenProcess?.id)
 
   // Move focus into the panel when it opens, and back to its button when it is hidden
   useEffect(() => {
@@ -94,28 +94,28 @@ export const RunPanel: React.FC = () => {
 
   // Choosing or clearing a process replaces the focused button, so focus the new heading
   useEffect(() => {
-    if (shownToolRef.current === chosenTool?.id) return
-    shownToolRef.current = chosenTool?.id
+    if (shownProcessRef.current === chosenProcess?.id) return
+    shownProcessRef.current = chosenProcess?.id
     if (isOpen) headingRef.current?.focus()
-  }, [chosenTool, isOpen])
+  }, [chosenProcess, isOpen])
 
   // A hidden panel keeps a workflow's form, so the run is as the user left it when it opens again
   const [hasOpened, setHasOpened] = useState(isOpen)
   if (isOpen && !hasOpened) setHasOpened(true)
 
-  const chooseTool = (tool: ProcessRecord) => {
-    dataFinderStore.send({ type: 'chooseTool', tool })
+  const chooseProcess = (process: ProcessRecord) => {
+    dataFinderStore.send({ type: 'chooseProcess', process })
     // A process for other datasets opens the dataset list, filtered to the datasets it runs on
-    if (!toolRunsOnOpenDataset(tool, collection)) {
+    if (!processRunsOnOpenDataset(process, collection)) {
       dataFinderStore.send({ type: 'openDatasetList' })
     }
   }
 
-  const isWorkflow = chosenTool?.properties.type === 'workflow'
+  const isWorkflow = chosenProcess?.properties.type === 'workflow'
   const open = () => dataFinderStore.send({ type: 'openRunPanel' })
 
   const badgeText = runPanelBadgeText({
-    tool: chosenTool,
+    process: chosenProcess,
     source: runSource,
     item: runItem,
     pinnedCount,
@@ -155,7 +155,7 @@ export const RunPanel: React.FC = () => {
             <Flex align="center" justify="between" pr="3" className={styles.header}>
               <Tabs.List>
                 {/* Radix Themes repeats a trigger's text inside it, so name each tab once */}
-                <Tabs.Trigger value="tools" aria-label="Processes">
+                <Tabs.Trigger value="processes" aria-label="Processes">
                   Processes
                 </Tabs.Trigger>
                 <Tabs.Trigger value="outputs" aria-label="Workflow outputs">
@@ -172,14 +172,14 @@ export const RunPanel: React.FC = () => {
                 <Cross1Icon />
               </IconButton>
             </Flex>
-            <Tabs.Content value="tools" className={styles.content}>
-              {chosenTool ? (
+            <Tabs.Content value="processes" className={styles.content}>
+              {chosenProcess ? (
                 <Flex direction="column" gap="5">
-                  <ChosenTool tool={chosenTool} headingRef={headingRef} />
+                  <ChosenProcess process={chosenProcess} headingRef={headingRef} />
                   {isWorkflow && (
                     <WorkflowRunForm
-                      key={chosenTool.id}
-                      tool={chosenTool}
+                      key={chosenProcess.id}
+                      process={chosenProcess}
                       onViewOutputs={(jobId) => {
                         dataFinderStore.send(
                           jobId ? { type: 'openJob', jobId } : { type: 'closeJob' },
@@ -188,14 +188,14 @@ export const RunPanel: React.FC = () => {
                       }}
                     />
                   )}
-                  {chosenTool.properties.type === 'notebook' && (
-                    <NotebookLaunchForm tool={chosenTool} />
+                  {chosenProcess.properties.type === 'notebook' && (
+                    <NotebookLaunchForm process={chosenProcess} />
                   )}
                 </Flex>
               ) : (
-                <ToolList
+                <ProcessList
                   collection={collection}
-                  onChooseTool={chooseTool}
+                  onChooseProcess={chooseProcess}
                   headingRef={headingRef}
                 />
               )}
@@ -209,7 +209,7 @@ export const RunPanel: React.FC = () => {
                 onRefresh={refreshJobs}
                 isRefreshing={userQuery.isFetching || sharedQuery.isFetching}
                 visitJobs={visitJobs}
-                workflowId={isWorkflow ? chosenTool.id : undefined}
+                workflowId={isWorkflow ? chosenProcess.id : undefined}
               />
             </Tabs.Content>
           </Tabs.Root>
