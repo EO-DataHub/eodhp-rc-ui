@@ -40,3 +40,31 @@ export async function getTileErrorMessage(error: unknown): Promise<string | unde
   const text = detail ?? `${status} ${statusText ?? ''}`.trim()
   return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH)}…` : text
 }
+
+/**
+ * Decides which tile errors to show for each map source. A layer that has drawn tiles is working,
+ * so a tile that fails to load after that, for example while the map moves, is not reported.
+ * A tile that loads clears an error reported before it. A source added again starts afresh.
+ */
+export const createTileErrorTracker = ({
+  report,
+  clear,
+}: {
+  report: (sourceId: string, message: string) => void
+  clear: (sourceId: string) => void
+}) => {
+  const drawn = new Set<string>()
+  return {
+    sourceAdded: (sourceId: string) => drawn.delete(sourceId),
+    tileLoaded: (sourceId: string) => {
+      if (drawn.has(sourceId)) return
+      drawn.add(sourceId)
+      clear(sourceId)
+    },
+    tileFailed: async (sourceId: string, error: unknown) => {
+      if (drawn.has(sourceId)) return
+      const message = await getTileErrorMessage(error)
+      if (message && !drawn.has(sourceId)) report(sourceId, message)
+    },
+  }
+}

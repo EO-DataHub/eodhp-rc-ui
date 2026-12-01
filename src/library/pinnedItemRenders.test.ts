@@ -112,3 +112,26 @@ describe('refreshPinnedItems', () => {
     expect(items).toHaveLength(1)
   })
 })
+
+describe('getPinnedItemId', () => {
+  const render: StacRender = { id: 'ndwi', title: 'NDWI', assets: ['data'] }
+  const output = (run: string) =>
+    ({
+      id: 'S2B_OUT',
+      links: [
+        {
+          rel: 'self',
+          href: `https://hub.example/api/catalogue/stac/catalogs/user/catalogs/ws/catalogs/processing-results/catalogs/eodh-ndwi/collections/${run}/items/S2B_OUT`,
+        },
+      ],
+    }) as unknown as Item
+
+  test('is the item and render for an ordinary item', () => {
+    expect(getPinnedItemId(pinned('sentinel2', render), render)).toBe('sentinel2-item-ndwi')
+  })
+
+  test('tells apart outputs of two workflow runs on the same input', () => {
+    expect(getPinnedItemId(output('run-1'), render)).toBe('S2B_OUT-ndwi@run-1')
+    expect(getPinnedItemId(output('run-2'), render)).toBe('S2B_OUT-ndwi@run-2')
+  })
+})

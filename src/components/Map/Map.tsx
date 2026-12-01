@@ -8,7 +8,7 @@ import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useAuthenticatedTileUrls } from '@/hooks/useAuthenticatedTileUrls'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
 import { pinIdFromSourceId } from '@/library/pinnedLayerOrder'
-import { getTileErrorMessage } from '@/library/tileErrors'
+import { createTileErrorTracker } from '@/library/tileErrors'
 
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -98,19 +98,36 @@ export const Map = () => {
     dataFinderStore.send({ type: 'clearInitialBounds' })
   }, [mapInstance, initialBounds])
 
-  // Record tile errors against the pinned item whose source failed
+  // Record tile errors against the pinned item whose source failed, unless its layer is drawing
   useEffect(() => {
     if (!mapInstance) return
+    const tracker = createTileErrorTracker({
+      report: (sourceId, message) => {
+        const pinId = pinIdFromSourceId(sourceId)
+        if (pinId) dataFinderStore.send({ type: 'setTileError', pinId, message })
+      },
+      clear: (sourceId) => {
+        const pinId = pinIdFromSourceId(sourceId)
+        if (pinId) dataFinderStore.send({ type: 'clearTileError', pinId })
+      },
+    })
     const onError = (event: { error: unknown; sourceId?: string }) => {
-      const pinId = pinIdFromSourceId(event.sourceId)
-      if (!pinId) return
-      void getTileErrorMessage(event.error).then((message) => {
-        if (message) dataFinderStore.send({ type: 'setTileError', pinId, message })
-      })
+      if (pinIdFromSourceId(event.sourceId)) void tracker.tileFailed(event.sourceId!, event.error)
+    }
+    const onSourceData = (event: {
+      sourceId?: string
+      sourceDataType?: string
+      tile?: unknown
+    }) => {
+      if (!pinIdFromSourceId(event.sourceId)) return
+      if (event.sourceDataType === 'metadata') tracker.sourceAdded(event.sourceId!)
+      else if (event.tile) tracker.tileLoaded(event.sourceId!)
     }
     mapInstance.on('error', onError)
+    mapInstance.on('sourcedata', onSourceData)
     return () => {
       mapInstance.off('error', onError)
+      mapInstance.off('sourcedata', onSourceData)
     }
   }, [mapInstance])
 

@@ -88,6 +88,15 @@ interface AppContext {
 
 export { getPinnedItemId }
 
+/**
+ * Whether `item` is the pinned item: the same pin id, or for an item without one, the same item
+ * and render.
+ */
+const isSamePin = (pinnedItem: Item, item: Item) =>
+  item.pinId
+    ? pinnedItem.pinId === item.pinId
+    : pinnedItem.id === item.id && pinnedItem.render?.id === item.render?.id
+
 const withoutTileError = (tileErrors: Record<string, string>, pinId: string | undefined) => {
   if (!pinId || !(pinId in tileErrors)) return tileErrors
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -407,6 +416,10 @@ const dataFinderStore = createStore({
         tileErrors: { ...context.tileErrors, [event.pinId]: event.message },
       }
     },
+    clearTileError: (context, event: { pinId: string }) => {
+      const tileErrors = withoutTileError(context.tileErrors, event.pinId)
+      return tileErrors === context.tileErrors ? context : { ...context, tileErrors }
+    },
     movePinnedItem: (context, event: { fromPinId: string; toPinId: string }) => {
       return {
         ...context,
@@ -464,7 +477,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         pinnedItems: context.pinnedItems.map((pinnedItem) => {
-          if (pinnedItem.id === event.item.id && pinnedItem.render?.id === event.item.render?.id) {
+          if (isSamePin(pinnedItem, event.item)) {
             return {
               ...pinnedItem,
               mapRender: {
@@ -482,7 +495,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         pinnedItems: context.pinnedItems.map((pinnedItem) => {
-          if (pinnedItem.id === event.item.id && pinnedItem.render?.id === event.item.render?.id) {
+          if (isSamePin(pinnedItem, event.item)) {
             return {
               ...pinnedItem,
               mapRender: {
