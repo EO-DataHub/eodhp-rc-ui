@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Item } from '@/types'
 import { workflowOutputPin } from './workflowOutputPin'
+import { getHubOrigin } from '@/services/apiUrlUtils'
 
 const ndvi = { title: 'NDVI', assets: ['ndvi'], colormap_name: 'rdylgn' }
 
@@ -13,6 +14,11 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     ...overrides,
   } as Item
 }
+
+// setupTests.ts stubs URL for object URLs; parsing the results links needs the real one.
+beforeAll(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('workflowOutputPin', () => {
   it('marks the results collection as a job collection', () => {
@@ -43,5 +49,42 @@ describe('workflowOutputPin', () => {
     const pin = workflowOutputPin(makeItem(), undefined)
     expect(pin.event.collection.id).toBe('col-ndvi')
     expect(pin.event.collectionName).toBe('col-ndvi')
+  })
+
+  it("points the item's self link at the catalogue, not the static results file", () => {
+    const item = makeItem({
+      links: [
+        {
+          rel: 'self',
+          href: 'https://sg2.ws.example/files/store/processing-results/wf/wf/run/output-1.json',
+        },
+        {
+          rel: 'parent',
+          href: 'https://sg2.ws.example/files/store/processing-results/wf/wf/run.json',
+        },
+      ],
+    } as Partial<Item>)
+    const pin = workflowOutputPin(item, {
+      id: 'run',
+      links: [
+        {
+          rel: 'self',
+          href: 'https://sg2.ws.example/files/store/processing-results/wf/wf/run.json',
+        },
+      ],
+    })
+    const self = pin.event.item.links.filter((link) => link.rel === 'self')
+    expect(self.map((link) => link.href)).toEqual([
+      `${getHubOrigin()}/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/wf/catalogs/wf/collections/run/items/output-1`,
+    ])
+    expect(pin.event.item.links.some((link) => link.rel === 'parent')).toBe(true)
+  })
+
+  it('keeps the self link when the results are not a processing results collection', () => {
+    const item = makeItem({
+      links: [{ rel: 'self', href: 'https://x/item.json' }],
+    } as Partial<Item>)
+    const pin = workflowOutputPin(item, { id: 'col-ndvi' })
+    expect(pin.event.item.links).toEqual([{ rel: 'self', href: 'https://x/item.json' }])
   })
 })

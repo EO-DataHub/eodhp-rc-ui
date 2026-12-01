@@ -5,6 +5,7 @@ import {
   getCollectionRoutePath,
   getItemDownloadUrl,
   getWorkflowOutputDownloadUrl,
+  getWorkflowOutputCatalogueItemUrl,
   getWorkflowOutputFinderUrl,
   getWorkflowOutputDownloadUrlFromItemHref,
   isPrivateItem,
@@ -13,6 +14,7 @@ import {
   parseItemDownloadSearch,
 } from './catalogUtils'
 import { parsePermalinkParams } from '@/utils/permalink'
+import { getHubOrigin } from '@/services/apiUrlUtils'
 
 // setupTests.ts stubs URL for object URLs; these helpers need the real one.
 beforeAll(() => {
@@ -131,6 +133,53 @@ describe('getWorkflowOutputDownloadUrl', () => {
       ],
     } as unknown as Item
     expect(getWorkflowOutputDownloadUrl(item)).toBeUndefined()
+  })
+})
+
+describe('getWorkflowOutputCatalogueItemUrl', () => {
+  const catalogueItemUrl = (itemId: string) =>
+    `${getHubOrigin()}/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/eodh-ndwi/catalogs/eodh-ndwi/collections/ndwi-run/items/${itemId}`
+
+  it('builds the catalogue item URL from a static results collection on the workspace host', () => {
+    const item = { id: 'out-1', links: [] } as unknown as Item
+    expect(
+      getWorkflowOutputCatalogueItemUrl(
+        item,
+        'https://sg2.test.eodatahub-workspaces.org.uk/files/workspaces-eodhp-test/processing-results/eodh-ndwi/eodh-ndwi/ndwi-run.json',
+      ),
+    ).toBe(catalogueItemUrl('out-1'))
+  })
+
+  it("builds it from the item's catalogue collection link", () => {
+    const item = {
+      id: 'out 2',
+      links: [
+        {
+          rel: 'collection',
+          href: 'https://test.eodatahub.org.uk/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/eodh-ndwi/catalogs/eodh-ndwi/collections/ndwi-run',
+        },
+      ],
+    } as unknown as Item
+    expect(getWorkflowOutputCatalogueItemUrl(item)).toBe(catalogueItemUrl('out%202'))
+  })
+
+  it('uses the given API origin', () => {
+    const item = { id: 'out-1', links: [] } as unknown as Item
+    expect(
+      getWorkflowOutputCatalogueItemUrl(
+        item,
+        'https://sg2.test.eodatahub-workspaces.org.uk/files/workspaces-eodhp-test/processing-results/eodh-ndwi/eodh-ndwi/ndwi-run.json',
+        'https://hub.example',
+      ),
+    ).toBe(
+      'https://hub.example/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/eodh-ndwi/catalogs/eodh-ndwi/collections/ndwi-run/items/out-1',
+    )
+  })
+
+  it('gives undefined without a processing results collection', () => {
+    expect(getWorkflowOutputCatalogueItemUrl({ id: 'x', links: [] } as unknown as Item)).toBe(
+      undefined,
+    )
   })
 })
 

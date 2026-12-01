@@ -1307,6 +1307,10 @@ describe('Job view in the panel', () => {
     expect(pinned()[0].id).toBe('S2A_OUT_1')
     expect(pinned()[0].collectionRef?.isJobCollection).toBe(true)
     expect(pinned()[0].collectionName).toBe('ndvi-results')
+    // TiTiler reads the item from the catalogue on the hub API, the origin of the results link
+    expect(pinned()[0].links.find((link) => link.rel === 'self')?.href).toMatch(
+      /^https:\/\/hub\.example\/api\/catalogue\/stac\/catalogs\/user\/catalogs\/wf-ws\/catalogs\/processing-results\/.*\/items\/S2A_OUT_1$/,
+    )
 
     // Clicking again zooms to it without pinning it twice
     await user.click(within(panel).getByRole('button', { name: 'Zoom to on map' }))

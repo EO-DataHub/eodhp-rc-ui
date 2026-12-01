@@ -63,8 +63,16 @@ const AssetList = ({ item, onDownload }: { item: Item; onDownload: (href: string
  * Puts a result item on the map and zooms to it, or zooms to it if it is on the map already.
  * Once it is on the map, it can also be taken off.
  */
-const MapButtons = ({ item, resultsCollection }: { item: Item; resultsCollection: unknown }) => {
-  const pin = workflowOutputPin(item, resultsCollection)
+const MapButtons = ({
+  item,
+  resultsCollection,
+  apiOrigin,
+}: {
+  item: Item
+  resultsCollection: unknown
+  apiOrigin?: string
+}) => {
+  const pin = workflowOutputPin(item, resultsCollection, apiOrigin)
   const isOnMap = useSelector(dataFinderStore, ({ context }) =>
     context.pinnedItems.some((pinnedItem) => pinnedItem.pinId === pin.pinId),
   )
@@ -96,6 +104,14 @@ const MapButtons = ({ item, resultsCollection }: { item: Item; resultsCollection
       )}
     </Flex>
   )
+}
+
+const urlOrigin = (href: string | undefined) => {
+  try {
+    return href ? new URL(href).origin : undefined
+  } catch {
+    return undefined
+  }
 }
 
 const formatTime = (date: Date) =>
@@ -141,6 +157,9 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
       details.itemsError ??
       details.assetError
     const { resultItems } = details
+    // The job's results link is on the hub API, which TiTiler can reach. In development the
+    // configured hub URL can be the local proxy, which it cannot.
+    const apiOrigin = urlOrigin(details.resultsLink?.href)
     const isLoading =
       details.isLoadingWorkspaceToken || details.isLoadingResults || details.isLoadingItems
     const noOutputs =
@@ -158,7 +177,11 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
         )}
         {resultItems.length === 1 && (
           <>
-            <MapButtons item={resultItems[0]} resultsCollection={details.resultsData} />
+            <MapButtons
+              item={resultItems[0]}
+              resultsCollection={details.resultsData}
+              apiOrigin={apiOrigin}
+            />
             <AssetList item={resultItems[0]} onDownload={details.handleDownloadAsset} />
           </>
         )}
@@ -168,7 +191,11 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
               <Heading as="h4" size="2" className={styles.jobItem}>
                 {item.id}
               </Heading>
-              <MapButtons item={item} resultsCollection={details.resultsData} />
+              <MapButtons
+                item={item}
+                resultsCollection={details.resultsData}
+                apiOrigin={apiOrigin}
+              />
               <AssetList item={item} onDownload={details.handleDownloadAsset} />
             </Flex>
           ))}
