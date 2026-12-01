@@ -1669,6 +1669,47 @@ describe('Job view in the panel', () => {
     ])
   })
 
+  it('puts every result item of a job on the map from the jobs list, without opening the job', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1', 'S2A_OUT_2']))
+    const user = userEvent.setup()
+    startedJobs([
+      [viewedJob('job-ok', 'successful'), 'S2A_IN_1'],
+      [viewedJob('job-run', 'running'), 'S2A_IN_2'],
+    ])
+    const panel = await openOutputs(user)
+    const pinned = () => dataFinderStore.getSnapshot().context.pinnedItems
+
+    const running = await waitFor(() => jobRow(panel, 'S2A_IN_2'))
+    expect(within(running).queryByRole('button', { name: 'Show on map' })).not.toBeInTheDocument()
+    const row = jobRow(panel, 'S2A_IN_1')
+    // The results are read on the first click, not when the list shows
+    expect(fetchJobResults).not.toHaveBeenCalled()
+
+    await user.click(within(row).getByRole('button', { name: 'Show on map' }))
+    await waitFor(() => expect(pinned().map((item) => item.id)).toEqual(['S2A_OUT_1', 'S2A_OUT_2']))
+    expect(pinned().every((item) => item.collectionRef?.isJobCollection)).toBe(true)
+    expect(backButton(panel)).not.toBeInTheDocument()
+
+    await user.click(within(row).getByRole('button', { name: 'Zoom to on map' }))
+    expect(pinned()).toHaveLength(2)
+
+    await user.click(within(row).getByRole('button', { name: 'Remove from map' }))
+    expect(pinned()).toHaveLength(0)
+    expect(within(row).getByRole('button', { name: 'Show on map' })).toBeInTheDocument()
+  })
+
+  it('says why a job from the jobs list could not be shown on the map', async () => {
+    vi.mocked(fetchJobResults).mockRejectedValue(new Error('Results unavailable'))
+    const user = userEvent.setup()
+    startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+    await user.click(within(row).getByRole('button', { name: 'Show on map' }))
+    expect(await within(row).findByText(/Results unavailable/)).toBeInTheDocument()
+  })
+
   it('shows No outputs for a successful job with no results link', async () => {
     const user = userEvent.setup()
     const panel = await viewJob(user, { ...viewedJob('job-ok', 'successful'), links: [] })

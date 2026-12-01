@@ -7,7 +7,7 @@ import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import { formatJobStart, runTimeText } from '@/library/jobOutputs'
 import { jobRows, type JobRow, type VisitJob } from '@/library/runPanelJobs'
-import { JobStatus, JobView } from './JobView'
+import { JobMapButtons, JobStatus, JobView } from './JobView'
 import { JobRowActions } from './JobRowActions'
 import styles from './RunPanel.module.scss'
 
@@ -63,6 +63,7 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => (
           />
         )}
       </Flex>
+      {job?.status === 'successful' && <JobMapButtons job={job} />}
     </Flex>
   </li>
 )
