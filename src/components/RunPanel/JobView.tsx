@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import * as turf from '@turf/turf'
+import { useQueryClient } from '@tanstack/react-query'
 import { Badge, Box, Button, Flex, Heading, Text } from '@radix-ui/themes'
 import { ArrowLeftIcon } from '@radix-ui/react-icons'
 import { useSelector } from '@xstate/store/react'
@@ -104,7 +105,14 @@ const zoomToItems = (items: Item[]) => {
  * job. The job's results are read on the first click.
  */
 export const JobMapButtons = ({ job }: { job: WorkflowJob }) => {
-  const [requested, setRequested] = useState(false)
+  const queryClient = useQueryClient()
+  // Results read before, here or in the job's view, are read again from the cache, so the
+  // buttons say whether the outputs are on the map after coming back to the list.
+  const [requested, setRequested] = useState(() =>
+    queryClient
+      .getQueriesData({ queryKey: ['WorkflowJobResults', job.id] })
+      .some(([, data]) => data !== undefined),
+  )
   const [showWhenLoaded, setShowWhenLoaded] = useState(false)
   const details = useWorkflowJobDetails({ job: requested ? job : null, allItems: true })
   const apiOrigin = urlOrigin(details.resultsLink?.href)

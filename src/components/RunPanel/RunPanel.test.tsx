@@ -1699,6 +1699,37 @@ describe('Job view in the panel', () => {
     expect(within(row).getByRole('button', { name: 'Show on map' })).toBeInTheDocument()
   })
 
+  it('keeps Zoom to on map and Remove from map on a job row after opening the job and coming back', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    const user = userEvent.setup()
+    startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+    const row = () => jobRow(panel, 'S2A_IN_1')
+
+    await user.click(within(await waitFor(row)).getByRole('button', { name: 'Show on map' }))
+    await within(row()).findByRole('button', { name: 'Zoom to on map' })
+
+    await openJob(user, panel, 'S2A_IN_1')
+    await user.click(backButton(panel)!)
+
+    expect(
+      await within(await waitFor(row)).findByRole('button', { name: 'Zoom to on map' }),
+    ).toBeInTheDocument()
+    expect(within(row()).getByRole('button', { name: 'Remove from map' })).toBeInTheDocument()
+  })
+
+  it('shows Zoom to on map on a job row for outputs put on the map from the job view', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    const user = userEvent.setup()
+    const panel = await viewJob(user, viewedJob('job-ok', 'successful'))
+
+    await user.click(await within(panel).findByRole('button', { name: 'Show on map' }))
+    await user.click(backButton(panel)!)
+
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+    expect(await within(row).findByRole('button', { name: 'Zoom to on map' })).toBeInTheDocument()
+  })
+
   it('says why a job from the jobs list could not be shown on the map', async () => {
     vi.mocked(fetchJobResults).mockRejectedValue(new Error('Results unavailable'))
     const user = userEvent.setup()
