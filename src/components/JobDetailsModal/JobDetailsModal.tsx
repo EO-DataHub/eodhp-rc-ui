@@ -272,7 +272,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                   {finderUrl && (
                     <Box>
                       <Button size="2" asChild>
-                        <RouterLink to={finderUrl}>Open on map</RouterLink>
+                        <RouterLink to={finderUrl} onClick={() => onOpenChange(false)}>
+                          Open on map
+                        </RouterLink>
                       </Button>
                     </Box>
                   )}

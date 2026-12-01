@@ -64,6 +64,7 @@ import {
   listedJob,
   OTHER_ASSET_TITLES,
   resultCollection,
+  resultItem,
   resultItemHref,
   openRunPanel,
   queryRunPanel,
@@ -1639,7 +1640,8 @@ describe('Job view in the panel', () => {
     expect(pinned()).toHaveLength(1)
     expect(pinned()[0].id).toBe('S2A_OUT_1')
     expect(pinned()[0].collectionRef?.isJobCollection).toBe(true)
-    expect(pinned()[0].collectionName).toBe('ndvi-results')
+    // Named in Pinned Items after the workflow and the item it ran on
+    expect(pinned()[0].collectionName).toBe('NDVI · S2A_IN_1')
     // TiTiler reads the item from the catalogue on the hub API, the origin of the results link
     expect(pinned()[0].links.find((link) => link.rel === 'self')?.href).toMatch(
       /^https:\/\/hub\.example\/api\/catalogue\/stac\/catalogs\/user\/catalogs\/wf-ws\/catalogs\/processing-results\/.*\/items\/S2A_OUT_1$/,
@@ -1683,10 +1685,12 @@ describe('Job view in the panel', () => {
     const running = await waitFor(() => jobRow(panel, 'S2A_IN_2'))
     expect(within(running).queryByRole('button', { name: 'Show on map' })).not.toBeInTheDocument()
     const row = jobRow(panel, 'S2A_IN_1')
-    // The results are read on the first click, not when the list shows
-    expect(fetchJobResults).not.toHaveBeenCalled()
+    // The results are read when the list shows, for the input item and footprint
+    await waitFor(() =>
+      expect(fetchJobResults).toHaveBeenCalledWith(jobResultsHref('job-ok'), 'ws-token'),
+    )
 
-    await user.click(within(row).getByRole('button', { name: 'Show on map' }))
+    await user.click(await within(row).findByRole('button', { name: 'Show on map' }))
     await waitFor(() => expect(pinned().map((item) => item.id)).toEqual(['S2A_OUT_1', 'S2A_OUT_2']))
     expect(pinned().every((item) => item.collectionRef?.isJobCollection)).toBe(true)
     expect(backButton(panel)).not.toBeInTheDocument()
@@ -1730,6 +1734,124 @@ describe('Job view in the panel', () => {
     expect(await within(row).findByRole('button', { name: 'Zoom to on map' })).toBeInTheDocument()
   })
 
+  /** Lists one successful job that was not started in this visit, so only its outputs know its input. */
+  const listOlderJob = async (user: User) => {
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([viewedJob('old-1', 'successful')]),
+    )
+    const panel = await openOutputs(user)
+    const row = await waitFor(() => jobRow(panel, 'ndvi'))
+    await within(row).findByRole('button', { name: 'Show on map' }, { timeout: 3000 })
+    await waitFor(() =>
+      expect(within(row).getByRole('button', { name: 'Show on map' })).toBeEnabled(),
+    )
+    return { panel, row: () => jobRow(panel, 'ndvi') }
+  }
+
+  const fetchOutputOf = (inputId: string) => (args: { itemUrl?: string }) =>
+    fetchResultItem(args).then((item) => ({
+      ...item,
+      properties: { ...item.properties, 'eodh:source_item_id': inputId },
+    }))
+
+  it("shows an older job's input item from its outputs, its start time, and names its pins after it", async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    vi.mocked(fetchItemByUrl).mockImplementation(fetchOutputOf('S2B_SOURCE_7'))
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+
+    await waitFor(() => expect(row()).toHaveTextContent('S2B_SOURCE_7'))
+    expect(row()).toHaveTextContent(/Started 02\/11\/2026, \d{2}:\d{2}/)
+
+    await user.click(within(row()).getByRole('button', { name: 'Show on map' }))
+    expect(dataFinderStore.getSnapshot().context.pinnedItems[0].collectionName).toBe(
+      'ndvi · S2B_SOURCE_7',
+    )
+  })
+
+  it('says how many more inputs a job had when its outputs came from several', async () => {
+    vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1', 'S2A_OUT_2']))
+    vi.mocked(fetchItemByUrl).mockImplementation((args) =>
+      fetchOutputOf(`IN_FOR_${(args.itemUrl ?? '').split('/').pop()}`)(args),
+    )
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+
+    await waitFor(() => expect(row()).toHaveTextContent('IN_FOR_S2A_OUT_1 and 1 more'))
+  })
+
+  it("outlines a job's output footprints on the map while the row is hovered", async () => {
+    vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1', 'S2A_OUT_2']))
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+    const hovered = () => dataFinderStore.getSnapshot().context.hoveredItem
+
+    await user.hover(row())
+    expect(hovered()?.geometry).toEqual({
+      type: 'GeometryCollection',
+      geometries: [resultItem('S2A_OUT_1').geometry, resultItem('S2A_OUT_2').geometry],
+    })
+    await user.unhover(row())
+    expect(hovered()).toBeUndefined()
+  })
+
+  it("changes the opacity of a job's outputs on the map from its row", async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+    expect(within(row()).queryByRole('group', { name: 'Opacity' })).not.toBeInTheDocument()
+
+    await user.click(within(row()).getByRole('button', { name: 'Show on map' }))
+    const slider = within(within(row()).getByRole('group', { name: 'Opacity' })).getByRole('slider')
+    act(() => slider.focus())
+    await user.keyboard('{ArrowLeft}{ArrowLeft}')
+    await waitFor(() =>
+      expect(dataFinderStore.getSnapshot().context.pinnedItems[0].mapRender?.opacity).toBeCloseTo(
+        0.8,
+      ),
+    )
+  })
+
+  it("redraws a job's outputs in the style chosen on its row, keeping their opacity", async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    vi.mocked(fetchJobResults).mockResolvedValue({
+      ...resultCollection(['S2A_OUT_1']),
+      renders: {
+        ndvi: { title: 'NDVI', assets: ['ndvi'], colormap_name: 'rdylgn' },
+        mask: { title: 'Cloud mask', assets: ['mask'] },
+      },
+    })
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+    const pinned = () => dataFinderStore.getSnapshot().context.pinnedItems
+
+    await user.click(within(row()).getByRole('button', { name: 'Show on map' }))
+    expect(pinned().map((item) => item.render?.id)).toEqual(['ndvi'])
+    act(() => dataFinderStore.send({ type: 'changeItemOpacity', item: pinned()[0], opacity: 0.5 }))
+
+    await user.click(within(row()).getByRole('combobox', { name: 'Map style' }))
+    await user.click(await screen.findByRole('option', { name: 'Cloud mask' }))
+    expect(pinned().map((item) => item.render?.id)).toEqual(['mask'])
+    expect(pinned()[0].mapRender?.opacity).toBe(0.5)
+    expect(within(row()).getByRole('button', { name: 'Zoom to on map' })).toBeInTheDocument()
+  })
+
+  it("shows a tile error for a job's outputs on its row", async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+
+    await user.click(within(row()).getByRole('button', { name: 'Show on map' }))
+    act(() =>
+      dataFinderStore.send({
+        type: 'setTileError',
+        pinId: dataFinderStore.getSnapshot().context.pinnedItems[0].pinId!,
+        message: 'Item not readable',
+      }),
+    )
+    expect(row()).toHaveTextContent('Map tiles failed to load: Item not readable')
+  })
+
   it('says why a job from the jobs list could not be shown on the map', async () => {
     vi.mocked(fetchJobResults).mockRejectedValue(new Error('Results unavailable'))
     const user = userEvent.setup()
@@ -1767,8 +1889,6 @@ describe('Job view in the panel', () => {
     const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
 
     expect(row).toHaveTextContent(/Started \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}\s*·\s*took 3 min/)
-    // The list does not read each job's results
-    expect(fetchJobResults).not.toHaveBeenCalled()
   })
 
   it("opens a row's technical details from its icon", async () => {
@@ -1788,7 +1908,6 @@ describe('Job view in the panel', () => {
     startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
     const panel = await openOutputs(user)
     const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
-    expect(fetchJobResults).not.toHaveBeenCalled()
 
     await user.click(within(row).getByRole('button', { name: /^download/i }))
     const menu = await screen.findByRole('menu')
@@ -1860,6 +1979,31 @@ describe('Job view in the panel', () => {
 
     await user.click(within(panel).getByRole('button', { name: /technical details/i }))
     expect(await screen.findByRole('dialog', { name: /job details/i })).toBeInTheDocument()
+  })
+
+  it('closes the job details modal when Open on map is followed', async () => {
+    const results = resultCollection(['S2A_OUT_1'])
+    // Open on map is offered for results in a workspace's processing results
+    vi.mocked(fetchJobResults).mockResolvedValue({
+      ...results,
+      links: results.links.map((link) =>
+        link.rel === 'self'
+          ? {
+              ...link,
+              href: 'https://wf-ws.ws.example/files/store/processing-results/ndvi/ndvi/job-ok.json',
+            }
+          : link,
+      ),
+    })
+    const user = userEvent.setup()
+    const panel = await viewJob(user, viewedJob('job-ok', 'successful'))
+
+    await user.click(within(panel).getByRole('button', { name: /technical details/i }))
+    const dialog = await screen.findByRole('dialog', { name: /job details/i })
+    await user.click(await within(dialog).findByRole('link', { name: 'Open on map' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /job details/i })).not.toBeInTheDocument(),
+    )
   })
 
   it("opens the job's view from View in Workflow outputs after a run of one job", async () => {

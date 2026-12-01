@@ -1,6 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Item } from '@/types'
-import { workflowOutputPin } from './workflowOutputPin'
+import {
+  footprintItem,
+  getSourceItemId,
+  getWorkflowOutputRenders,
+  jobInputText,
+  workflowOutputName,
+  workflowOutputPin,
+} from './workflowOutputPin'
 import { getHubOrigin } from '@/services/apiUrlUtils'
 
 const ndvi = { title: 'NDVI', assets: ['ndvi'], colormap_name: 'rdylgn' }
@@ -86,5 +93,99 @@ describe('workflowOutputPin', () => {
     } as Partial<Item>)
     const pin = workflowOutputPin(item, { id: 'col-ndvi' })
     expect(pin.event.item.links).toEqual([{ rel: 'self', href: 'https://x/item.json' }])
+  })
+})
+
+describe('workflowOutputPin options', () => {
+  const mask = { title: 'Mask', assets: ['mask'] }
+
+  it('draws with the render asked for', () => {
+    const pin = workflowOutputPin(
+      makeItem(),
+      { id: 'col-ndvi', renders: { ndvi, mask } },
+      {
+        renderId: 'mask',
+      },
+    )
+    expect(pin.event.collectionRender.id).toBe('mask')
+    expect(pin.pinId).toBe('output-1-mask')
+  })
+
+  it('uses the default render when the one asked for is unknown', () => {
+    const pin = workflowOutputPin(
+      makeItem(),
+      { id: 'col-ndvi', renders: { ndvi } },
+      {
+        renderId: 'nope',
+      },
+    )
+    expect(pin.event.collectionRender.id).toBe('ndvi')
+  })
+
+  it('uses the name given', () => {
+    const pin = workflowOutputPin(makeItem(), { id: 'col-ndvi' }, { name: 'NDVI · S2A_1' })
+    expect(pin.event.collectionName).toBe('NDVI · S2A_1')
+  })
+})
+
+describe('getWorkflowOutputRenders', () => {
+  it("lists the collection's renders, then the item's renders the collection does not have", () => {
+    const water = { title: 'Water', assets: ['ndvi'] }
+    const item = makeItem({ properties: { renders: { ndvi, water } } } as Partial<Item>)
+    const renders = getWorkflowOutputRenders(item, { id: 'col-ndvi', renders: { ndvi } })
+    expect(renders.map((render) => render.id)).toEqual(['ndvi', 'water'])
+  })
+})
+
+describe('source items and names', () => {
+  const fromSource = makeItem({
+    properties: { 'eodh:source_item_id': 'S2B_7' },
+  } as Partial<Item>)
+
+  it('reads the source item ID the output records', () => {
+    expect(getSourceItemId(fromSource)).toBe('S2B_7')
+    expect(getSourceItemId(makeItem())).toBeUndefined()
+  })
+
+  it('names an output after the workflow and its source item, or the input given', () => {
+    expect(workflowOutputName('NDVI', fromSource, 'S2A_1')).toBe('NDVI · S2B_7')
+    expect(workflowOutputName('NDVI', makeItem(), 'S2A_1')).toBe('NDVI · S2A_1')
+    expect(workflowOutputName('NDVI', makeItem())).toBe('NDVI')
+  })
+
+  it('gives the input text of a job', () => {
+    expect(jobInputText([])).toBeUndefined()
+    expect(jobInputText(['A'])).toBe('A')
+    expect(jobInputText(['A', 'B', 'C'])).toBe('A and 2 more')
+  })
+})
+
+describe('footprintItem', () => {
+  const square = (x: number) => ({
+    type: 'Polygon' as const,
+    coordinates: [
+      [
+        [x, 0],
+        [x + 1, 0],
+        [x + 1, 1],
+        [x, 0],
+      ],
+    ],
+  })
+
+  it('is undefined for no items, and the item itself for one', () => {
+    const item = makeItem({ geometry: square(0) } as Partial<Item>)
+    expect(footprintItem('job', [])).toBeUndefined()
+    expect(footprintItem('job', [item])).toBe(item)
+  })
+
+  it('collects the footprints of several items under the given ID', () => {
+    const items = [0, 2].map((x) => makeItem({ geometry: square(x) } as Partial<Item>))
+    const footprint = footprintItem('job-1', items)
+    expect(footprint?.id).toBe('job-1')
+    expect(footprint?.geometry).toEqual({
+      type: 'GeometryCollection',
+      geometries: [square(0), square(2)],
+    })
   })
 })
