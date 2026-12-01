@@ -289,7 +289,7 @@ export async function downloadLyrxForItem(item: Item, renderId?: string): Promis
  * @param itemRender Optional item-specific render. If provided and undefined, returns false
  * @returns true if integration tools are supported for this item
  */
-export function supportsIntegrationTools(item: Item, itemRender?: StacRender | undefined): boolean {
+export function supportsIntegrationTools(item: Item, itemRender?: StacRender): boolean {
   const collectionConfig = collectionRenderingConfig[item.collection]
   if (!collectionConfig?.renders) return false
 

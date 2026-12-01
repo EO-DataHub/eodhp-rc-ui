@@ -75,7 +75,6 @@ export const ProcessDetailPage: React.FC = () => {
     )
   }
 
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- logical OR required
   if (error || !data) {
     return (
       <Container align="center" maxWidth="1640px">

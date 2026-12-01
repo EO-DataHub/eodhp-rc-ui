@@ -21,7 +21,7 @@ const respond = (status: number, body: unknown): FakeResponse => ({
   json: () => Promise.resolve(body),
 })
 
-const fetchMock = vi.fn<[string, RequestInit?], Promise<FakeResponse>>()
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<FakeResponse>>()
 
 const callUrl = (index: number) => String(fetchMock.mock.calls[index][0])
 const callPath = (index: number) => callUrl(index).split('?')[0]
