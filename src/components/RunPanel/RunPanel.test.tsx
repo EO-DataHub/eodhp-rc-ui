@@ -1629,6 +1629,42 @@ describe('Job view in the panel', () => {
     }
   })
 
+  it('puts a result item on the map as a job output, and takes it off again', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    const user = userEvent.setup()
+    const panel = await viewJob(user, viewedJob('job-ok', 'successful'))
+    const pinned = () => dataFinderStore.getSnapshot().context.pinnedItems
+
+    await user.click(await within(panel).findByRole('button', { name: 'Show on map' }))
+    expect(pinned()).toHaveLength(1)
+    expect(pinned()[0].id).toBe('S2A_OUT_1')
+    expect(pinned()[0].collectionRef?.isJobCollection).toBe(true)
+    expect(pinned()[0].collectionName).toBe('ndvi-results')
+
+    // Clicking again zooms to it without pinning it twice
+    await user.click(within(panel).getByRole('button', { name: 'Zoom to on map' }))
+    expect(pinned()).toHaveLength(1)
+
+    await user.click(within(panel).getByRole('button', { name: 'Remove from map' }))
+    expect(pinned()).toHaveLength(0)
+    expect(within(panel).getByRole('button', { name: 'Show on map' })).toBeInTheDocument()
+  })
+
+  it('gives each of several result items its own Show on map', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1', 'S2A_OUT_2']))
+    const user = userEvent.setup()
+    const panel = await viewJob(user, viewedJob('job-ok', 'successful'))
+
+    await within(panel).findByRole('heading', { name: /S2A_OUT_2/ })
+    const buttons = await within(panel).findAllByRole('button', { name: 'Show on map' })
+    expect(buttons).toHaveLength(2)
+    await user.click(buttons[1])
+    expect(dataFinderStore.getSnapshot().context.pinnedItems.map((item) => item.id)).toEqual([
+      'S2A_OUT_2',
+    ])
+  })
+
   it('shows No outputs for a successful job with no results link', async () => {
     const user = userEvent.setup()
     const panel = await viewJob(user, { ...viewedJob('job-ok', 'successful'), links: [] })
