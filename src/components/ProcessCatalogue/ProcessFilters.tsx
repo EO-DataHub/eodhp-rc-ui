@@ -3,6 +3,8 @@ import { Flex, Text, Select, TextField, Button } from '@radix-ui/themes'
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons'
 import type { TypeFilter } from '@/hooks/useProcessCatalogue'
 import { useCollections } from '@/hooks/useCollections'
+import { PROCESS_THEMES } from '@/library/processThemes'
+import { ProcessThemeFilter } from '@/components/ProcessTheme/ProcessThemeFilter'
 
 export interface ProcessFiltersProps {
   searchValue: string
@@ -11,6 +13,8 @@ export interface ProcessFiltersProps {
   onTypeFilterChange: (value: TypeFilter) => void
   collectionFilter: string | null
   onCollectionFilterChange: (value: string | null) => void
+  themeFilter: string | null
+  onThemeFilterChange: (value: string | null) => void
   hasActiveFilters?: boolean
   onClearAll?: () => void
 }
@@ -22,6 +26,8 @@ export const ProcessFilters: React.FC<ProcessFiltersProps> = ({
   onTypeFilterChange,
   collectionFilter,
   onCollectionFilterChange,
+  themeFilter,
+  onThemeFilterChange,
   hasActiveFilters = false,
   onClearAll,
 }) => {
@@ -72,6 +78,17 @@ export const ProcessFilters: React.FC<ProcessFiltersProps> = ({
             <MagnifyingGlassIcon />
           </TextField.Slot>
         </TextField.Root>
+      </Flex>
+
+      <Flex align="center" gap="2" wrap="wrap">
+        <Text weight="bold" size="2">
+          Theme
+        </Text>
+        <ProcessThemeFilter
+          themes={PROCESS_THEMES}
+          value={themeFilter}
+          onChange={onThemeFilterChange}
+        />
       </Flex>
 
       <Flex gap="4" wrap="wrap" align="center">

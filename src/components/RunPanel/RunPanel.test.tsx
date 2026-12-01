@@ -357,6 +357,63 @@ describe('Run panel and process list', () => {
   })
 })
 
+describe('Theme filter in the process list', () => {
+  const themeButton = (panel: HTMLElement, name: string) =>
+    within(within(panel).getByRole('group', { name: 'Theme' })).getByRole('button', { name })
+
+  it("offers only the themes the processes have, and shows each process's theme", async () => {
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+    await processEntry(panel, 'NDVI')
+
+    const group = within(panel).getByRole('group', { name: 'Theme' })
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['All', 'Vegetation', 'Water', 'Utilities'])
+    expect(themeButton(panel, 'All')).toHaveAttribute('aria-pressed', 'true')
+    expect(await processEntry(panel, 'NDVI')).toHaveTextContent('Vegetation')
+    expect(await processEntry(panel, 'Clip')).toHaveTextContent('Utilities')
+  })
+
+  it("lists only the chosen theme's processes in both groups, and All lists every process again", async () => {
+    const user = userEvent.setup()
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+    await processEntry(panel, 'NDVI')
+
+    await user.click(themeButton(panel, 'Vegetation'))
+    expect(themeButton(panel, 'Vegetation')).toHaveAttribute('aria-pressed', 'true')
+    await processEntry(panel, 'NDVI')
+    await processEntry(panel, 'NDVI notebook')
+    for (const name of ['Clip', 'Footprint', 'Landsat surface temperature']) {
+      expect(within(panel).queryByText(name, { exact: true })).toBeNull()
+    }
+    expect(within(panel).queryByRole('heading', { name: /other datasets/i })).toBeNull()
+
+    await user.click(themeButton(panel, 'All'))
+    await processEntry(panel, 'Clip')
+    await processEntry(panel, 'Landsat surface temperature')
+  })
+
+  it('says when the chosen theme has no processes for the open dataset', async () => {
+    const user = userEvent.setup()
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+    await processEntry(panel, 'NDVI')
+
+    await user.click(themeButton(panel, 'Water'))
+    expect(within(panel).getByText('No water processes for this dataset.')).toBeInTheDocument()
+    const other = await otherDatasetsHeading(panel)
+    expect(isBefore(other, await processEntry(panel, 'Landsat surface temperature'))).toBe(true)
+    expect(within(panel).queryByText('NDVI', { exact: true })).toBeNull()
+  })
+})
+
 describe('Run form in the panel', () => {
   it('runs on this item, as one form with no steps', async () => {
     const one = fanOutItem('S2A_ONE')

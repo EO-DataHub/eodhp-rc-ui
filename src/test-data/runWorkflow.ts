@@ -54,6 +54,7 @@ const workflowRecord = (id: string, properties: Partial<Properties>): ProcessDet
 export const ndviWorkflow = workflowRecord('ndvi', {
   title: 'NDVI',
   description: 'Calculates NDVI for one Sentinel-2 item.',
+  keywords: ['vegetation', 'ndvi'],
   applicableCollections: ['sentinel2_ard'],
   inputParameters: {
     stac_item: {
@@ -80,6 +81,7 @@ export const ndviWorkflow = workflowRecord('ndvi', {
 export const legacyWorkflow = workflowRecord('clip', {
   title: 'Clip',
   description: 'Clips an item to an area.',
+  keywords: ['utility', 'clip'],
   applicableCollections: ['sentinel2_ard'],
   inputParameters: {
     stac_item: { label: 'Item link', variableRef: 'STAC_ITEM_LINK' },
@@ -90,6 +92,7 @@ export const legacyWorkflow = workflowRecord('clip', {
 export const landsatWorkflow = workflowRecord('landsat-only', {
   title: 'Landsat surface temperature',
   description: 'Works on Landsat items only.',
+  keywords: ['water'],
   applicableCollections: ['landsat_c2l2'],
   inputParameters: {
     stac_item: { label: 'STAC item', hubType: 'stac-item', cwlType: 'Directory' },
@@ -178,9 +181,14 @@ export const stubBrowserGlobals = () => {
   })
 }
 
-const withDetails = (record: ProcessDetail, title: string, description: string): ProcessDetail => ({
+const withDetails = (
+  record: ProcessDetail,
+  title: string,
+  description: string,
+  keywords?: string[],
+): ProcessDetail => ({
   ...record,
-  properties: { ...record.properties, title, description },
+  properties: { ...record.properties, title, description, ...(keywords && { keywords }) },
 })
 
 /** A notebook that runs on one item, as listed in the run panel's Processes tab. */
@@ -188,6 +196,7 @@ export const itemNotebook = withDetails(
   notebookRecord('ndvi_notebook', { STAC_ITEM_LINK: { hubType: 'stac-item', type: 'text' } }),
   'NDVI notebook',
   'Explore NDVI for one item in Jupyter.',
+  ['vegetation', 'ndvi'],
 )
 
 /** A notebook that runs on a saved set, so it is not offered for a single item. */

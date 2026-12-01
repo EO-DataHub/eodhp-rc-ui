@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Card, Flex, Heading, Spinner, Text } from '@radix-ui/themes'
 import { useQuery } from '@tanstack/react-query'
 import { fetchItems } from '@/services/processCatalogueService'
@@ -6,6 +6,9 @@ import { isDataFinderProcess } from '@/services/notebookVariableResolvers'
 import { Callout } from '@/components/Callout/Callout'
 import type { Collection, ProcessRecord } from '@/types'
 import { processRunsOnOpenDataset } from '@/library/integrationTools'
+import { processThemeOf, themesOf } from '@/library/processThemes'
+import { ProcessThemeFilter } from '@/components/ProcessTheme/ProcessThemeFilter'
+import { ProcessThemeBadge } from '@/components/ProcessTheme/ProcessThemeBadge'
 import { ProcessTypeBadge } from './ProcessTypeBadge'
 import styles from './RunPanel.module.scss'
 
@@ -24,7 +27,10 @@ const ProcessEntry = ({ process, onChoose }: { process: ProcessRecord; onChoose:
           <Text size="2" weight="bold">
             {process.properties.title}
           </Text>
-          <ProcessTypeBadge process={process} />
+          <Flex as="span" gap="1" flexShrink="0">
+            <ProcessThemeBadge process={process} />
+            <ProcessTypeBadge process={process} />
+          </Flex>
         </Flex>
         {process.properties.description && (
           <Text size="1" color="gray">
@@ -48,6 +54,7 @@ export const ProcessList: React.FC<ProcessListProps> = ({
   onChooseProcess,
   headingRef,
 }) => {
+  const [themeFilter, setThemeFilter] = useState<string | null>(null)
   const workflows = useQuery({
     queryKey: ['DataFinderProcesses', 'workflow'],
     queryFn: () => fetchProcesses('workflow'),
@@ -76,9 +83,16 @@ export const ProcessList: React.FC<ProcessListProps> = ({
     )
   }
 
-  const processes = [...(workflows.data ?? []), ...(notebooks.data ?? [])].filter(
+  const allProcesses = [...(workflows.data ?? []), ...(notebooks.data ?? [])].filter(
     isDataFinderProcess,
   )
+  const themes = themesOf(allProcesses)
+  // A theme no process has any more shows every process
+  const activeTheme = themes.find(({ tag }) => tag === themeFilter)
+  // Match the theme each process's badge shows, so the list and the badges agree
+  const processes = activeTheme
+    ? allProcesses.filter((process) => processThemeOf(process)?.tag === activeTheme.tag)
+    : allProcesses
   const forThisDataset = processes.filter((process) =>
     processRunsOnOpenDataset(process, collection),
   )
@@ -96,8 +110,20 @@ export const ProcessList: React.FC<ProcessListProps> = ({
     <Flex direction="column" gap="3">
       {heading}
       {error && <Callout type="error" message={error.message} />}
+      {themes.length > 0 && (
+        <ProcessThemeFilter
+          themes={themes}
+          value={activeTheme?.tag ?? null}
+          onChange={setThemeFilter}
+        />
+      )}
       {!error && processes.length === 0 && (
         <Callout type="info" message="No workflows or notebooks found." />
+      )}
+      {activeTheme && collection && forThisDataset.length === 0 && (
+        <Text size="2" color="gray">
+          No {activeTheme.label.toLowerCase()} processes for this dataset.
+        </Text>
       )}
       {renderProcesses(forThisDataset)}
       {forOtherDatasets.length > 0 && (

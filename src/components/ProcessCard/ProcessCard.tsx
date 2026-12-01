@@ -2,6 +2,7 @@ import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Flex, Text, Badge } from '@radix-ui/themes'
 import type { ProcessRecord } from '@/types'
+import { ProcessThemeBadge } from '@/components/ProcessTheme/ProcessThemeBadge'
 import styles from './ProcessCard.module.scss'
 
 interface ProcessCardProps {
@@ -44,6 +45,7 @@ export const ProcessCard: React.FC<ProcessCardProps> = ({ record }) => {
           <Badge size="1" variant="solid" color="blue" highContrast>
             {type === 'notebook' ? 'Notebook' : 'Workflow'}
           </Badge>
+          <ProcessThemeBadge process={record} variant="solid" />
         </Flex>
         <Text as="p" size="3" weight="medium" className={styles.text}>
           {title}
