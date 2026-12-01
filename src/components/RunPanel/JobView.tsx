@@ -1,7 +1,10 @@
 import React, { useState } from 'react'
 import { Badge, Box, Button, Flex, Heading, Text } from '@radix-ui/themes'
 import { ArrowLeftIcon } from '@radix-ui/react-icons'
+import { useSelector } from '@xstate/store/react'
 import type { Item, WorkflowJob } from '@/types'
+import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
+import { workflowOutputPin } from '@/library/workflowOutputPin'
 import { useWorkflowJobDetails } from '@/hooks/useWorkflowJobDetails'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import { Callout } from '@/components/Callout/Callout'
@@ -55,6 +58,45 @@ const AssetList = ({ item, onDownload }: { item: Item; onDownload: (href: string
     ))}
   </ul>
 )
+
+/**
+ * Puts a result item on the map and zooms to it, or zooms to it if it is on the map already.
+ * Once it is on the map, it can also be taken off.
+ */
+const MapButtons = ({ item, resultsCollection }: { item: Item; resultsCollection: unknown }) => {
+  const pin = workflowOutputPin(item, resultsCollection)
+  const isOnMap = useSelector(dataFinderStore, ({ context }) =>
+    context.pinnedItems.some((pinnedItem) => pinnedItem.pinId === pin.pinId),
+  )
+  if (!item.geometry) return null
+
+  const showOnMap = () => {
+    if (!isOnMap) {
+      dataFinderStore.send(pin.event)
+    }
+    dataFinderStore.send({ type: 'zoomToItem', item })
+  }
+
+  return (
+    <Flex gap="2" align="center">
+      <Button size="1" onClick={showOnMap}>
+        {isOnMap ? 'Zoom to on map' : 'Show on map'}
+      </Button>
+      {isOnMap && (
+        <Button
+          size="1"
+          variant="soft"
+          color="gray"
+          onClick={() =>
+            dataFinderStore.send({ type: 'removePinnedItem', item: { ...item, pinId: pin.pinId } })
+          }
+        >
+          Remove from map
+        </Button>
+      )}
+    </Flex>
+  )
+}
 
 const formatTime = (date: Date) =>
   date.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' })
@@ -115,7 +157,10 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
           </Text>
         )}
         {resultItems.length === 1 && (
-          <AssetList item={resultItems[0]} onDownload={details.handleDownloadAsset} />
+          <>
+            <MapButtons item={resultItems[0]} resultsCollection={details.resultsData} />
+            <AssetList item={resultItems[0]} onDownload={details.handleDownloadAsset} />
+          </>
         )}
         {resultItems.length > 1 &&
           resultItems.map((item) => (
@@ -123,6 +168,7 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
               <Heading as="h4" size="2" className={styles.jobItem}>
                 {item.id}
               </Heading>
+              <MapButtons item={item} resultsCollection={details.resultsData} />
               <AssetList item={item} onDownload={details.handleDownloadAsset} />
             </Flex>
           ))}

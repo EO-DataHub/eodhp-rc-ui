@@ -184,6 +184,19 @@ export const resultItem = (id: string): Item =>
     id,
     type: 'Feature',
     collection: 'ndvi',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [-1, 51],
+          [0, 51],
+          [0, 52],
+          [-1, 52],
+          [-1, 51],
+        ],
+      ],
+    },
+    bbox: [-1, 51, 0, 52],
     properties: { datetime: '2026-11-02T14:05:00Z' },
     links: [{ rel: 'self', href: resultItemHref(id) }],
     assets: {
