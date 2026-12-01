@@ -1,4 +1,5 @@
 import { Collection, Item } from '@/types'
+import { getHubOrigin } from '@/services/apiUrlUtils'
 
 export const extractCatalogPaths = (selectedCollection: Collection): string[] => {
   const parentLink = selectedCollection.links?.find(
@@ -300,6 +301,23 @@ export const getWorkflowOutputDownloadUrl = (
   return collectionHref
     ? getWorkflowOutputCollectionDownloadUrl(collectionHref, item.id, 'workflow-output')
     : undefined
+}
+
+/**
+ * Catalogue API URL of a workflow output item. Results often link their items as static STAC
+ * files on the workspace host, which TiTiler cannot read with the workspace token, so map tiles
+ * need the catalogue URL instead.
+ */
+export const getWorkflowOutputCatalogueItemUrl = (
+  item: Item,
+  resultsCollectionHref?: string,
+  /** The hub API origin. TiTiler fetches the URL itself, so it must not be the dev proxy. */
+  apiOrigin: string = getHubOrigin(),
+): string | undefined => {
+  const collectionHref = getWorkflowOutputCollectionHref(item, resultsCollectionHref)
+  const parsed = collectionHref && parseProcessingResultsHref(collectionHref)
+  if (!parsed) return undefined
+  return `${apiOrigin}/api/catalogue/stac/catalogs/user/catalogs/${parsed.workspace}/catalogs/processing-results/${parsed.jobPath}/items/${encodeURIComponent(item.id)}`
 }
 
 /**
