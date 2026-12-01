@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import * as turf from '@turf/turf'
 import { Badge, Box, Button, Flex, Heading, Text } from '@radix-ui/themes'
 import { ArrowLeftIcon } from '@radix-ui/react-icons'
 import { useSelector } from '@xstate/store/react'
@@ -101,6 +102,105 @@ const MapButtons = ({
         >
           Remove from map
         </Button>
+      )}
+    </Flex>
+  )
+}
+
+/** Zooms the map to fit every item. */
+const zoomToItems = (items: Item[]) => {
+  if (items.length === 0) return
+  const bounds = turf.bbox(turf.featureCollection(items.map((item) => turf.feature(item.geometry))))
+  dataFinderStore.send({
+    type: 'zoomToItem',
+    item: { ...items[0], geometry: turf.bboxPolygon(bounds).geometry },
+  })
+}
+
+/**
+ * Puts every result item of a successful job on the map from the jobs list, without opening the
+ * job. The job's results are read on the first click.
+ */
+export const JobMapButtons = ({ job }: { job: WorkflowJob }) => {
+  const [requested, setRequested] = useState(false)
+  const [showWhenLoaded, setShowWhenLoaded] = useState(false)
+  const details = useWorkflowJobDetails({ job: requested ? job : null, allItems: true })
+  const apiOrigin = urlOrigin(details.resultsLink?.href)
+  const items = details.resultItems.filter((item) => item.geometry)
+  const pins = items.map((item) => workflowOutputPin(item, details.resultsData, apiOrigin))
+  const pinIds = pins.map((pin) => pin.pinId)
+  const onMapCount = useSelector(
+    dataFinderStore,
+    ({ context }) => context.pinnedItems.filter((item) => pinIds.includes(item.pinId ?? '')).length,
+  )
+  const error =
+    details.workspaceTokenError ?? details.resultsError ?? details.itemsError ?? undefined
+  const isLoading =
+    requested &&
+    !error &&
+    (details.isLoadingWorkspaceToken ||
+      details.isLoadingResults ||
+      details.isLoadingItems ||
+      (!!details.resultsLink && details.resultsData === undefined))
+  const isLoaded = requested && !isLoading && !error
+  const allOnMap = pins.length > 0 && onMapCount === pins.length
+
+  const show = () => {
+    for (const pin of pins) {
+      if (!dataFinderStore.getSnapshot().context.pinnedItems.some((p) => p.pinId === pin.pinId)) {
+        dataFinderStore.send(pin.event)
+      }
+    }
+    zoomToItems(items)
+  }
+
+  useEffect(() => {
+    if (!showWhenLoaded || isLoading) return
+    setShowWhenLoaded(false)
+    if (isLoaded) show()
+    // show reads the loaded items; run once when they arrive
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showWhenLoaded, isLoading, isLoaded])
+
+  const onShow = () => {
+    if (isLoaded) {
+      show()
+      return
+    }
+    setRequested(true)
+    setShowWhenLoaded(true)
+  }
+
+  const remove = () => {
+    for (const [index, pin] of pins.entries()) {
+      dataFinderStore.send({
+        type: 'removePinnedItem',
+        item: { ...items[index], pinId: pin.pinId },
+      })
+    }
+  }
+
+  return (
+    <Flex direction="column" gap="1" align="start">
+      <Flex gap="2" align="center">
+        <Button size="1" variant="soft" onClick={onShow} loading={isLoading}>
+          {allOnMap ? 'Zoom to on map' : 'Show on map'}
+        </Button>
+        {onMapCount > 0 && (
+          <Button size="1" variant="soft" color="gray" onClick={remove}>
+            Remove from map
+          </Button>
+        )}
+      </Flex>
+      {error instanceof Error && (
+        <Text size="1" color="red">
+          Could not load the outputs. {error.message}
+        </Text>
+      )}
+      {isLoaded && pins.length === 0 && (
+        <Text size="1" color="gray">
+          No outputs to show on the map
+        </Text>
       )}
     </Flex>
   )

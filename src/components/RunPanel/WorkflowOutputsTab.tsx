@@ -8,10 +8,10 @@ import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import { formatOrderDate } from '@/library/orderUtils'
 import { jobRows, type JobRow, type VisitJob } from '@/library/runPanelJobs'
-import { JobStatus, JobView } from './JobView'
+import { JobMapButtons, JobStatus, JobView } from './JobView'
 import styles from './RunPanel.module.scss'
 
-const JobRowEntry = ({ row }: { row: JobRow }) => (
+const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => (
   <li className={styles.jobRow}>
     <Flex direction="column" gap="1">
       <Flex justify="between" align="center" gap="2">
@@ -33,6 +33,7 @@ const JobRowEntry = ({ row }: { row: JobRow }) => (
       <Text size="1" color="gray">
         Started {formatOrderDate(row.created)}
       </Text>
+      {job?.status === 'successful' && <JobMapButtons job={job} />}
     </Flex>
   </li>
 )
@@ -109,7 +110,7 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
     return (
       <ul className={styles.jobList}>
         {rows.map((row) => (
-          <JobRowEntry key={row.id} row={row} />
+          <JobRowEntry key={row.id} row={row} job={jobs.find((job) => job.id === row.id)} />
         ))}
       </ul>
     )
