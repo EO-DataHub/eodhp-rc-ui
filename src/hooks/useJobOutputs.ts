@@ -12,17 +12,18 @@ const urlOrigin = (href: string | undefined) => {
 
 /**
  * A successful job's results and every result item, read with the workspace token. For other
- * jobs, or without a job, nothing is read.
+ * jobs, without a job, or while not `enabled`, nothing is read.
  */
-export const useJobOutputs = (job: WorkflowJob | undefined) => {
+export const useJobOutputs = (job: WorkflowJob | undefined, { enabled = true } = {}) => {
+  const isReadable = enabled && job?.status === 'successful'
   const details = useWorkflowJobDetails({
-    job: job?.status === 'successful' ? job : null,
+    job: isReadable ? job : null,
     allItems: true,
   })
   const error = details.workspaceTokenError ?? details.resultsError ?? details.itemsError ?? null
   const isLoading =
     !error &&
-    job?.status === 'successful' &&
+    isReadable &&
     (details.isLoadingWorkspaceToken ||
       details.isLoadingResults ||
       details.isLoadingItems ||
