@@ -1836,6 +1836,52 @@ describe('Job view in the panel', () => {
     expect(within(row()).getByRole('button', { name: 'Zoom to on map' })).toBeInTheDocument()
   })
 
+  it('puts the outputs of two runs on the same input on the map apart, each with its own opacity', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    // Both runs make an output with the same item id, in their own results collection
+    vi.mocked(fetchJobResults).mockImplementation((href: string) => {
+      const run = href.includes('run-a') ? 'run-a' : 'run-b'
+      const results = resultCollection(['S2A_OUT_1'])
+      return Promise.resolve({
+        ...results,
+        links: results.links.map((link) =>
+          link.rel === 'item' ? { ...link, href: `${resultItemHref('S2A_OUT_1')}?${run}` } : link,
+        ),
+      })
+    })
+    vi.mocked(fetchItemByUrl).mockImplementation(({ itemUrl }: { itemUrl?: string }) => {
+      const run = (itemUrl ?? '').split('?')[1]
+      const item = resultItem('S2A_OUT_1')
+      return Promise.resolve({
+        ...item,
+        links: [
+          {
+            rel: 'self',
+            href: `https://hub.example/api/catalogue/stac/catalogs/user/catalogs/wf-ws/catalogs/processing-results/catalogs/ndvi/collections/${run}/items/S2A_OUT_1`,
+            type: 'application/geo+json',
+          },
+        ],
+      })
+    })
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([viewedJob('run-a', 'successful'), viewedJob('run-b', 'successful')]),
+    )
+    const user = userEvent.setup()
+    const panel = await openOutputs(user)
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(2))
+    const rows = () => jobRowsIn(panel)
+    const pinned = () => dataFinderStore.getSnapshot().context.pinnedItems
+
+    await user.click(await within(rows()[0]).findByRole('button', { name: 'Show on map' }))
+    expect(await within(rows()[1]).findByRole('button', { name: 'Show on map' })).toBeEnabled()
+    await user.click(within(rows()[1]).getByRole('button', { name: 'Show on map' }))
+    expect(pinned()).toHaveLength(2)
+    expect(new Set(pinned().map((item) => item.pinId)).size).toBe(2)
+
+    act(() => dataFinderStore.send({ type: 'changeItemOpacity', item: pinned()[0], opacity: 0.3 }))
+    expect(pinned().map((item) => item.mapRender?.opacity)).toEqual([0.3, 1])
+  })
+
   it("shows a tile error for a job's outputs on its row", async () => {
     act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
     const user = userEvent.setup()

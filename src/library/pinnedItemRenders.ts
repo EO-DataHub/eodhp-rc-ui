@@ -5,9 +5,25 @@ import {
 } from './collectionRenderingConfig'
 import type { Item, StacRender } from '@/types'
 
-/** A pinned item's id: the item and the render it is shown with. */
-export const getPinnedItemId = (item: Item, collectionRender: StacRender) =>
-  [item.id, collectionRender.id].join('-')
+/**
+ * The workflow run a workflow output item belongs to, from its catalogue self link:
+ * `.../processing-results/.../collections/{run}/items/{id}`. Runs on the same input make outputs
+ * with the same item id, so the run tells them apart.
+ */
+const workflowRunOf = (item: Item) => {
+  const self = item.links?.find((link) => link.rel === 'self')?.href
+  return self?.match(/\/processing-results\/(?:.+\/)?collections\/([^/]+)\/items\/[^/]+\/?$/)?.[1]
+}
+
+/**
+ * A pinned item's id: the item and the render it is shown with, and for a workflow output, the
+ * run it came from.
+ */
+export const getPinnedItemId = (item: Item, collectionRender: StacRender) => {
+  const id = [item.id, collectionRender.id].join('-')
+  const run = workflowRunOf(item)
+  return run ? `${id}@${run}` : id
+}
 
 /**
  * Brings pinned items saved by an earlier version of the application up to date with the
