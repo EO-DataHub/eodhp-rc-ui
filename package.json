@@ -71,16 +71,12 @@
     "react-markdown": "^9.0.1",
     "react-router-dom": "^7.11.0",
     "react-toastify": "^10.0.5",
-    "react-vega": "^7.6.0",
     "rehype-mathjax": "^6.0.0",
     "remark-gfm": "^4.0.0",
-    "remark-math": "^6.0.0",
     "terra-draw": "^1.18.1",
     "terra-draw-maplibre-gl-adapter": "^1.2.2",
     "use-debounce": "^10.0.1",
-    "utif": "^3.1.0",
-    "vega": "^5.28.0",
-    "vega-lite": "^5.18.0"
+    "utif": "^3.1.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.4.2",
