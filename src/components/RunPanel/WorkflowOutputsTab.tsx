@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from '@xstate/store/react'
 import { ReloadIcon } from '@radix-ui/react-icons'
 import { Button, Flex, IconButton, SegmentedControl, Text, Tooltip } from '@radix-ui/themes'
@@ -8,6 +8,8 @@ import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator
 import { formatJobStart, runTimeText } from '@/library/jobOutputs'
 import { footprintItem, jobInputText, workflowOutputName } from '@/library/workflowOutputPin'
 import { useJobOutputs } from '@/hooks/useJobOutputs'
+import { useHasBeenVisible } from '@/hooks/useHasBeenVisible'
+import { getRememberedJobInputs, rememberJobInputs } from '@/library/rememberedJobInputs'
 import { jobRows, type JobRow, type VisitJob } from '@/library/runPanelJobs'
 import { JobStatus, JobView } from './JobView'
 import { JobRowActions } from './JobRowActions'
@@ -34,10 +36,24 @@ const matchesStatus = ({ status }: JobRow, filter: StatusFilter) => {
   return status === filter
 }
 
+/** The input item IDs to show for a row: from this visit, from the outputs, or remembered. */
+const useRowInputs = (row: JobRow, sourceItemIds: string[]) => {
+  const known = row.itemId ? [row.itemId] : sourceItemIds
+  const knownKey = known.join('\n')
+  useEffect(() => {
+    rememberJobInputs(row.id, knownKey ? knownKey.split('\n') : [])
+  }, [row.id, knownKey])
+  const remembered = useMemo(() => getRememberedJobInputs(row.id), [row.id])
+  return known.length > 0 ? known : remembered
+}
+
 /** A row of the list. `job` is the listed job, missing for a job just started that is not listed yet. */
 const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
-  const outputs = useJobOutputs(job)
-  const inputText = jobInputText(row.itemId ? [row.itemId] : outputs.sourceItemIds)
+  // A row reads its results once it scrolls into view, so the rows on screen are not queued
+  // behind the rest of the list
+  const { ref, hasBeenVisible } = useHasBeenVisible<HTMLLIElement>()
+  const outputs = useJobOutputs(job, { enabled: hasBeenVisible })
+  const inputText = jobInputText(useRowInputs(row, outputs.sourceItemIds))
   const footprint = footprintItem(`job-${row.id}`, outputs.mapItems)
   const isHovered = useRef(false)
 
@@ -55,6 +71,7 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
 
   return (
     <li
+      ref={ref}
       className={styles.jobRow}
       onMouseEnter={footprint ? () => hover(footprint) : undefined}
       onMouseLeave={footprint ? () => hover(undefined) : undefined}
@@ -88,7 +105,7 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
             />
           )}
         </Flex>
-        {job?.status === 'successful' && (
+        {job?.status === 'successful' && hasBeenVisible && (
           <>
             <OutputMapControls
               items={outputs.mapItems}

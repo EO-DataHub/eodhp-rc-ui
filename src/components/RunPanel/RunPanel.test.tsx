@@ -15,6 +15,7 @@ import {
   fetchJobsForWorkspace,
 } from '@/services/workflowJobService'
 import { useNotebookLaunch } from '@/hooks/useNotebookLaunch'
+import { getRememberedJobInputs, rememberJobInputs } from '@/library/rememberedJobInputs'
 import { MAX_TOTAL_ITEMS, PAGE_SIZE } from '@/hooks/useItemsQuery'
 import {
   aoi,
@@ -1496,6 +1497,7 @@ describe('Job view in the panel', () => {
 
   beforeEach(() => {
     dataFinderStore.send({ type: 'resetRunPanel' })
+    localStorage.removeItem('eodh.runPanel.jobInputs')
     vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1']))
     vi.mocked(fetchItemByUrl).mockImplementation(fetchResultItem)
   })
@@ -1767,6 +1769,66 @@ describe('Job view in the panel', () => {
     expect(dataFinderStore.getSnapshot().context.pinnedItems[0].collectionName).toBe(
       'ndvi · S2B_SOURCE_7',
     )
+  })
+
+  it("shows a job's remembered input before its results load, and remembers inputs read from outputs", async () => {
+    rememberJobInputs('old-1', ['S2_REMEMBERED'])
+    // Results that never arrive
+    vi.mocked(fetchJobResults).mockReturnValue(new Promise(vi.fn()))
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([viewedJob('old-1', 'successful'), viewedJob('old-2', 'successful')]),
+    )
+    const user = userEvent.setup()
+    const panel = await openOutputs(user)
+
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(2))
+    expect(jobRowsIn(panel)[0]).toHaveTextContent('S2_REMEMBERED')
+    expect(fetchJobResults).toHaveBeenCalled()
+
+    cleanup()
+    vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1']))
+    vi.mocked(fetchItemByUrl).mockImplementation(fetchOutputOf('S2B_FROM_OUTPUT'))
+    const again = await openOutputs(user)
+    await waitFor(() => expect(jobRowsIn(again)[1]).toHaveTextContent('S2B_FROM_OUTPUT'))
+    expect(getRememberedJobInputs('old-2')).toEqual(['S2B_FROM_OUTPUT'])
+  })
+
+  it('reads the results of a job only once its row scrolls into view', async () => {
+    const observed = new Map<Element, IntersectionObserverCallback>()
+    class FakeIntersectionObserver {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(element: Element) {
+        observed.set(element, this.callback)
+      }
+      disconnect = vi.fn()
+    }
+    const original = window.IntersectionObserver
+    window.IntersectionObserver = FakeIntersectionObserver as unknown as typeof IntersectionObserver
+    try {
+      vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+        jobsResponse([viewedJob('old-1', 'successful')]),
+      )
+      const user = userEvent.setup()
+      const panel = await openOutputs(user)
+      const row = await waitFor(() => jobRow(panel, 'ndvi'))
+      expect(fetchJobResults).not.toHaveBeenCalled()
+      expect(within(row).queryByRole('button', { name: 'Show on map' })).not.toBeInTheDocument()
+
+      act(() =>
+        observed.get(row)?.(
+          [{ isIntersecting: true, target: row } as unknown as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        ),
+      )
+      await waitFor(() =>
+        expect(fetchJobResults).toHaveBeenCalledWith(jobResultsHref('old-1'), 'ws-token'),
+      )
+      expect(
+        await within(jobRow(panel, 'ndvi')).findByRole('button', { name: 'Show on map' }),
+      ).toBeInTheDocument()
+    } finally {
+      window.IntersectionObserver = original
+    }
   })
 
   it('says how many more inputs a job had when its outputs came from several', async () => {

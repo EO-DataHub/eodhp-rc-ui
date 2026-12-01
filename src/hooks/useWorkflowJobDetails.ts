@@ -49,6 +49,8 @@ export const useWorkflowJobDetails = ({
     error: workspaceTokenError,
   } = useWorkspaceToken(effectiveWorkspace, token, userInfo?.sub, !!job)
 
+  const isFinished = job?.status === 'successful' || job?.status === 'failed'
+
   const resultsLink = useMemo(
     () =>
       job?.links.find((link) => link.rel === 'http://www.opengis.net/def/rel/ogc/1.0/results') ??
@@ -73,6 +75,8 @@ export const useWorkflowJobDetails = ({
     queryKey: ['WorkflowJobResults', job?.id, resultsLink?.href, workspaceTokens?.access],
     queryFn: () => fetchJobResults(resultsLink!.href, workspaceTokens!.access),
     enabled: !!job && !!resultsLink?.href && !!workspaceTokens?.access,
+    // A finished job's results do not change, so they are not read again
+    staleTime: isFinished ? Infinity : 0,
   })
 
   const hasWorkspaceContext = !!effectiveWorkspace && !!token
@@ -102,6 +106,7 @@ export const useWorkflowJobDetails = ({
         return fetchItemByUrl({ itemUrl: link.href, workspaceToken: workspaceTokens.access })
       },
       enabled: !!job && !!workspaceTokens?.access,
+      staleTime: isFinished ? Infinity : 0,
     })),
   })
 
