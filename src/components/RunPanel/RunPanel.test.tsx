@@ -1756,6 +1756,37 @@ describe('Job view in the panel', () => {
       properties: { ...item.properties, 'eodh:source_item_id': inputId },
     }))
 
+  it("doesn't read the jobs' results again when a new workspace token arrives, for example after pinning an output", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([viewedJob('old-1', 'successful')]),
+    )
+    const user = userEvent.setup()
+    openRunPanel()
+    await renderWithRunPanel(null, { queryClient })
+    const panel = await runPanel()
+    await user.click(outputsTab(panel))
+    const row = await waitFor(() => jobRow(panel, 'ndvi'))
+    expect(await within(row).findByRole('button', { name: 'Show on map' })).toBeEnabled()
+    expect(fetchJobResults).toHaveBeenCalledTimes(1)
+    expect(fetchItemByUrl).toHaveBeenCalledTimes(1)
+
+    // Pinning mounts more users of the workspace token, which fetch it again
+    vi.mocked(fetchWorkspaceTokens).mockResolvedValue({ access: 'ws-token-2' } as never)
+    await act(() => queryClient.invalidateQueries({ queryKey: ['WorkspaceTokens'] }))
+    await waitFor(() =>
+      expect(
+        queryClient
+          .getQueriesData<{ access: string }>({ queryKey: ['WorkspaceTokens'] })
+          .some(([, data]) => data?.access === 'ws-token-2'),
+      ).toBe(true),
+    )
+
+    expect(within(jobRow(panel, 'ndvi')).getByRole('button', { name: 'Show on map' })).toBeEnabled()
+    expect(fetchJobResults).toHaveBeenCalledTimes(1)
+    expect(fetchItemByUrl).toHaveBeenCalledTimes(1)
+  })
+
   it("shows an older job's input item from its outputs, its start time, and names its pins after it", async () => {
     act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
     vi.mocked(fetchItemByUrl).mockImplementation(fetchOutputOf('S2B_SOURCE_7'))

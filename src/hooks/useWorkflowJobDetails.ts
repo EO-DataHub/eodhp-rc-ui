@@ -72,7 +72,9 @@ export const useWorkflowJobDetails = ({
     isLoading: isLoadingResults,
     error: resultsError,
   } = useQuery({
-    queryKey: ['WorkflowJobResults', job?.id, resultsLink?.href, workspaceTokens?.access],
+    // Not keyed by the token: a new workspace token, fetched whenever another part of the page
+    // asks for one, must not read every job's results again
+    queryKey: ['WorkflowJobResults', job?.id, resultsLink?.href],
     queryFn: () => fetchJobResults(resultsLink!.href, workspaceTokens!.access),
     enabled: !!job && !!resultsLink?.href && !!workspaceTokens?.access,
     // A finished job's results do not change, so they are not read again
@@ -100,7 +102,7 @@ export const useWorkflowJobDetails = ({
 
   const itemQueries = useQueries({
     queries: (allItems ? itemLinks : itemLinks.slice(0, 1)).map((link) => ({
-      queryKey: ['WorkflowJobResultItem', job?.id, link.href, workspaceTokens?.access],
+      queryKey: ['WorkflowJobResultItem', job?.id, link.href],
       queryFn: (): Promise<Item> => {
         if (!workspaceTokens?.access) throw new Error('Missing workspace token.')
         return fetchItemByUrl({ itemUrl: link.href, workspaceToken: workspaceTokens.access })
