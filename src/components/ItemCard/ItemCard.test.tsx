@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, waitFor, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -23,7 +23,14 @@ import {
   ndviWorkflow,
   stubBrowserGlobals,
 } from '@/test-data/runWorkflow'
-import { hideRunPanel, renderWithRunPanel, runPanel, sourceRadio } from '@/test-data/runPanel'
+import {
+  currentRunStep,
+  goToRunStep,
+  hideRunPanel,
+  renderWithRunPanel,
+  runPanel,
+  sourceRadio,
+} from '@/test-data/runPanel'
 import { getAvailableRenders } from '@/library/integrationTools'
 import ItemCard from './ItemCard'
 
@@ -242,8 +249,11 @@ describe('ItemCard Run button opens the run panel', () => {
     await renderWithRunPanel(<ItemCard item={item} type="query-item" />)
     await user.click(screen.getByRole('button', { name: 'Run NDVI' }))
 
+    // The first open from a card starts on Run on, with the card's item
     const panel = await runPanel()
+    await waitFor(() => expect(currentRunStep(panel)).toBe('Run on'))
     expect(sourceRadio(panel, /single item/i)).toBeChecked()
+    await goToRunStep(panel, 'Review')
     expect(panel).toHaveTextContent(item.id)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -256,7 +266,9 @@ describe('ItemCard Run button opens the run panel', () => {
     await user.click(screen.getByRole('button', { name: 'Run NDVI' }))
 
     const panel = await runPanel()
+    await goToRunStep(panel, 'Run on')
     expect(sourceRadio(panel, /single item/i)).toBeChecked()
+    await goToRunStep(panel, 'Review')
     expect(panel).toHaveTextContent('S2B_PINNED')
     expect(screen.queryByRole('dialog')).toBeNull()
   })

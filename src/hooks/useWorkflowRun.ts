@@ -211,7 +211,7 @@ export const useWorkflowRun = ({
 
   const sourceNote = (option: RunSource): string | undefined => {
     if (option === 'item') {
-      return item ? undefined : `Pick an item: press Run ${workflowTitle} on a result card.`
+      return item ? item.id : `Pick an item: press Run ${workflowTitle} on a result card.`
     }
     if (option !== 'results' || !results || results.length <= MAX_JOBS_PER_RUN) return undefined
     // At the cap, the search may have more results than were loaded

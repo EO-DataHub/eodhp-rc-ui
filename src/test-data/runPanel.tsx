@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import type { Item, ProcessDetail, WorkflowJob } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { allProcesses, listRecord } from './runWorkflow'
@@ -71,6 +71,47 @@ export const sourceRadio = (panel: HTMLElement, name: RegExp) =>
 
 export const runWorkflowButton = (panel: HTMLElement) =>
   within(panel).getByRole('button', { name: 'Run workflow' })
+
+/** The steps of the run form, in order. Inputs is left out for a workflow with none to set. */
+const RUN_STEPS = ['About', 'Run on', 'Inputs', 'Review'] as const
+export type RunStep = (typeof RUN_STEPS)[number]
+
+/** The step the run form shows, read from its heading. */
+export const currentRunStep = (panel: HTMLElement): RunStep | undefined =>
+  RUN_STEPS.find((step) => within(panel).queryByRole('heading', { level: 3, name: step }))
+
+/** Waits for the run form to show a step, and returns it. */
+export const shownRunStep = (panel: HTMLElement) =>
+  waitFor(() => {
+    const shown = currentRunStep(panel)
+    if (!shown) throw new Error('The run form shows no step')
+    return shown
+  })
+
+/**
+ * Moves the run form to a step with its Back and Next buttons, as the user does. Waits for a
+ * disabled button to be enabled, as Next on Run on is until the source's items load. Fails if the
+ * form has no such step (it then ends up going back and forth), or the button stays disabled.
+ */
+export const goToRunStep = async (panel: HTMLElement, step: RunStep) => {
+  // One move per step is more than any route needs
+  const maxMoves = RUN_STEPS.length
+  for (let moves = 0; moves < maxMoves; moves++) {
+    const current = await shownRunStep(panel)
+    if (current === step) return
+    const forward = RUN_STEPS.indexOf(step) > RUN_STEPS.indexOf(current)
+    const name = forward ? 'Next' : 'Back'
+    const button = await waitFor(() => {
+      const shown = within(panel).getByRole('button', { name })
+      if ((shown as HTMLButtonElement).disabled) {
+        throw new Error(`Cannot move from ${current} to ${step}: ${name} is disabled`)
+      }
+      return shown
+    })
+    act(() => button.click())
+  }
+  throw new Error(`The run form did not reach ${step}`)
+}
 
 /** Answers catalogue record requests from every process fixture. */
 export const fetchAnyProcessById = (id: string) => {

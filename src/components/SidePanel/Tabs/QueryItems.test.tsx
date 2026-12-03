@@ -26,6 +26,7 @@ import {
   hideRunPanel,
   openRunPanel,
   renderWithRunPanel,
+  goToRunStep,
   runPanel,
   runWorkflowButton,
 } from '@/test-data/runPanel'
@@ -116,13 +117,15 @@ describe('Run panel on all results next to the Items tab', () => {
     await within(panel).findByRole('heading', { name: 'Processes for Sentinel-2 ARD' })
 
     await user.click(await within(panel).findByText('Footprint', { exact: true }))
-    expect(await within(panel).findByRole('radio', { name: /all results/i })).toBeChecked()
+    await goToRunStep(panel, 'Run on')
+    expect(within(panel).getByRole('radio', { name: /all results/i })).toBeChecked()
   })
 
   it('runs one job for every result of the search, not only the page shown', async () => {
     const user = userEvent.setup()
     chooseProcess(anyDatasetWorkflow)
     const panel = await openOnResults()
+    await goToRunStep(panel, 'Review')
     await waitFor(() =>
       expect(panel).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
     )
@@ -137,6 +140,8 @@ describe('Run panel on all results next to the Items tab', () => {
   it('does not fetch the results again when the panel opens', async () => {
     chooseProcess(ndviWorkflow)
     const panel = await openOnResults()
+    // The Review step shows the results it runs on
+    await goToRunStep(panel, 'Review')
     await within(panel).findByRole('button', { name: 'Run workflow' })
     // Give any refetch time to start
     await new Promise((resolve) => setTimeout(resolve, 50))

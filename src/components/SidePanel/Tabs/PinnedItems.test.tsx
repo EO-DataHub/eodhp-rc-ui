@@ -12,6 +12,7 @@ import {
   openRunPanel,
   renderWithRunPanel,
   runPanel,
+  goToRunStep,
 } from '@/test-data/runPanel'
 import PinnedItemsTab from './PinnedItems'
 
@@ -81,6 +82,7 @@ describe('Run panel on pinned items next to the Pinned Items tab', () => {
     await within(panel).findByRole('heading', { name: 'Processes for Sentinel-2 ARD' })
 
     await user.click(await within(panel).findByText('NDVI', { exact: true }))
-    expect(await within(panel).findByRole('radio', { name: /pinned items/i })).toBeChecked()
+    await goToRunStep(panel, 'Run on')
+    expect(within(panel).getByRole('radio', { name: /pinned items/i })).toBeChecked()
   })
 })

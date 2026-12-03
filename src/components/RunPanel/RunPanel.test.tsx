@@ -49,7 +49,9 @@ import {
 import { signedInAuth, type ProviderOptions } from '@/test-data/runWorkflowRender'
 import {
   chooseProcess,
+  currentRunStep,
   fetchAnyProcessById,
+  goToRunStep,
   assetHref,
   DATA_ASSET_TITLES,
   fetchResultItem,
@@ -68,6 +70,8 @@ import {
   renderWithRunPanel,
   runPanel,
   runWorkflowButton,
+  type RunStep,
+  shownRunStep,
   sourceRadio,
   viewedJob,
 } from '@/test-data/runPanel'
@@ -149,28 +153,37 @@ const textElement = (container: HTMLElement, pattern: RegExp) =>
 /** The review line with the job count and the items' dates. */
 const reviewLine = (panel: HTMLElement) => textElement(panel, /\bjobs?\b.*·/i)
 
+const nextButton = (panel: HTMLElement) => within(panel).getByRole('button', { name: 'Next' })
+
 const hideButton = (panel: HTMLElement) =>
   within(panel).getByRole('button', { name: /^(hide|close)/i })
 
-/** Chooses a workflow, opens the panel on a source and waits for the form. */
+/**
+ * Chooses a workflow, opens the panel on a source and waits for the form, which opens on About.
+ * With a step, moves the form on to it.
+ */
 const openForm = async (
   source: 'item' | 'pinned' | 'set' | 'results',
   {
     process = ndviWorkflow,
     item,
     setId,
-  }: { process?: ProcessDetail; item?: Item; setId?: string } = {},
+    step,
+  }: { process?: ProcessDetail; item?: Item; setId?: string; step?: RunStep } = {},
   providerOptions: ProviderOptions = {},
 ) => {
   chooseProcess(process)
   openRunPanel({ source, item, setId })
   await renderWithRunPanel(null, providerOptions)
   const panel = await runPanel()
-  await within(panel).findByRole('button', { name: 'Run workflow' })
+  await shownRunStep(panel)
+  if (step) await goToRunStep(panel, step)
   return panel
 }
 
+/** Goes to the Review step, starts the run and waits for it to start. */
 const runAndWait = async (user: User, panel: HTMLElement) => {
+  await goToRunStep(panel, 'Review')
   await user.click(runWorkflowButton(panel))
   return within(panel).findByText(/\bjobs? started\b/i)
 }
@@ -381,8 +394,11 @@ describe('Run panel and process list', () => {
     await within(panel).findByRole('heading', { name: 'Processes for Sentinel-2 ARD' })
     expect(words()).not.toMatch(/\btools?\b/i)
 
+    // The run form opens on About, and Run on is as far as it goes with no item picked
     await user.click(await processEntry(panel, 'NDVI'))
-    await within(panel).findByRole('button', { name: 'Run workflow' })
+    expect(await shownRunStep(panel)).toBe('About')
+    expect(words()).not.toMatch(/\btools?\b/i)
+    await goToRunStep(panel, 'Run on')
     expect(words()).not.toMatch(/\btools?\b/i)
   })
 })
@@ -445,14 +461,74 @@ describe('Theme filter in the process list', () => {
 })
 
 describe('Run form in the panel', () => {
-  it('runs on this item, as one form with no steps', async () => {
+  it('runs on this item, starting on Run on with the item shown, one step at a time', async () => {
+    const user = userEvent.setup()
     const one = fanOutItem('S2A_ONE')
     const panel = await openForm('item', { item: one })
 
+    // Opened with an item, the form starts on Run on and names the item
+    expect(currentRunStep(panel)).toBe('Run on')
+    expect(panel).toHaveTextContent('Step 2 of 4')
     expect(sourceRadio(panel, /single item/i)).toBeChecked()
+    expect(panel).toHaveTextContent('S2A_ONE')
+
+    await user.click(within(panel).getByRole('button', { name: 'Back' }))
+    expect(currentRunStep(panel)).toBe('About')
+    expect(panel).toHaveTextContent('Step 1 of 4')
+    expect(within(panel).queryByRole('button', { name: 'Back' })).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Run workflow' })).toBeNull()
+
+    await goToRunStep(panel, 'Review')
+    expect(panel).toHaveTextContent('Step 4 of 4')
     expect(panel).toHaveTextContent('S2A_ONE')
     expect(reviewLine(panel)).toHaveTextContent(/\b1 job\b/i)
     expect(within(panel).queryByRole('button', { name: 'Next' })).toBeNull()
+    expect(runWorkflowButton(panel)).toBeEnabled()
+  })
+
+  it('skips the Inputs step for a workflow with no inputs to set', async () => {
+    const user = userEvent.setup()
+    const panel = await openForm('item', {
+      process: anyDatasetWorkflow,
+      item: fanOutItem('S2A_NO_INPUTS'),
+    })
+    expect(currentRunStep(panel)).toBe('Run on')
+    expect(panel).toHaveTextContent('Step 2 of 3')
+    await user.click(within(panel).getByRole('button', { name: 'Next' }))
+    expect(currentRunStep(panel)).toBe('Review')
+    expect(panel).toHaveTextContent('Step 3 of 3')
+    expect(within(panel).queryByRole('heading', { name: 'Inputs' })).toBeNull()
+
+    await user.click(within(panel).getByRole('button', { name: 'Back' }))
+    expect(currentRunStep(panel)).toBe('Run on')
+  })
+
+  it('moves to Run on when an item is picked from outside the form while it shows About', async () => {
+    const panel = await openForm('item')
+    expect(currentRunStep(panel)).toBe('About')
+
+    act(() => {
+      dataFinderStore.send({ type: 'openRunPanel', item: fanOutItem('S2A_FROM_CARD') })
+    })
+    await waitFor(() => expect(currentRunStep(panel)).toBe('Run on'))
+    expect(sourceRadio(panel, /single item/i)).toBeChecked()
+    await goToRunStep(panel, 'Review')
+    expect(panel).toHaveTextContent('S2A_FROM_CARD')
+  })
+
+  it("shows the workflow's description on the About step, not above the form", async () => {
+    const description = ndviWorkflow.properties.description!
+    // With no item the form starts on About
+    const panel = await openForm('pinned')
+
+    expect(currentRunStep(panel)).toBe('About')
+    const shown = within(panel).getAllByText(description)
+    expect(shown).toHaveLength(1)
+    const step = within(panel).getByRole('region', { name: 'About' })
+    expect(step).toContainElement(shown[0])
+
+    await goToRunStep(panel, 'Run on')
+    expect(within(panel).queryByText(description)).toBeNull()
   })
 
   it('defaults to Single item, and says how to pick one until an item is picked', async () => {
@@ -462,11 +538,12 @@ describe('Run form in the panel', () => {
     openRunPanel()
     await renderWithRunPanel()
     const panel = await runPanel()
-    await within(panel).findByRole('button', { name: 'Run workflow' })
+    await goToRunStep(panel, 'Run on')
 
     expect(sourceRadio(panel, /single item/i)).toBeChecked()
     expect(panel).toHaveTextContent(/pick an item: press run ndvi on a result card/i)
-    expect(runWorkflowButton(panel)).toBeDisabled()
+    // With no item there is nothing to run on, so the form cannot go on to its next step
+    expect(within(panel).getByRole('button', { name: 'Next' })).toBeDisabled()
   })
 
   it('shows the badge as no item picked when Single item has no item', async () => {
@@ -485,8 +562,9 @@ describe('Run form in the panel', () => {
     const user = userEvent.setup()
     const pinned = fanOutItems(3, 'S2A_PIN')
     pinItems(pinned)
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Run on' })
     expect(sourceRadio(panel, /pinned items/i)).toBeChecked()
+    await goToRunStep(panel, 'Review')
     expect(reviewLine(panel)).toHaveTextContent(/\b3 jobs\b/i)
 
     const [first] = dataFinderStore.getSnapshot().context.pinnedItems
@@ -505,7 +583,7 @@ describe('Run form in the panel', () => {
   it('shows Starting… on the Run workflow button while the run is sent', async () => {
     const user = userEvent.setup()
     vi.mocked(launchWorkflow).mockImplementation(() => new Promise(() => undefined))
-    const panel = await openForm('item', { item: fanOutItem('S2A_SENDING') })
+    const panel = await openForm('item', { item: fanOutItem('S2A_SENDING'), step: 'Review' })
 
     await user.click(runWorkflowButton(panel))
     expect(await within(panel).findByRole('button', { name: 'Starting…' })).toBeDisabled()
@@ -513,16 +591,18 @@ describe('Run form in the panel', () => {
 
   it('runs on a saved set', async () => {
     const user = userEvent.setup()
-    const panel = await openForm('set')
+    const panel = await openForm('set', { step: 'Run on' })
     expect(sourceRadio(panel, /saved set/i)).toBeChecked()
 
     await user.click(await within(panel).findByRole('radio', { name: /coastal set/i }))
+    await goToRunStep(panel, 'Review')
     await waitFor(() => expect(reviewLine(panel)).toHaveTextContent(/\b3 jobs\b/i))
   })
 
   it('runs on all results, and the job count follows the search filters', async () => {
-    const panel = await openForm('results')
+    const panel = await openForm('results', { step: 'Run on' })
     expect(sourceRadio(panel, /all results/i)).toBeChecked()
+    await goToRunStep(panel, 'Review')
     await waitFor(() =>
       expect(reviewLine(panel)).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
     )
@@ -534,9 +614,9 @@ describe('Run form in the panel', () => {
     await waitFor(() => expect(reviewLine(panel)).toHaveTextContent(/\b5 jobs\b/i))
   })
 
-  it('stays open on the same form while the search results reload', async () => {
+  it('stays open on the same form and step while the search results reload', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const panel = await openForm('results', {}, { queryClient })
+    const panel = await openForm('results', { step: 'Review' }, { queryClient })
     await waitFor(() =>
       expect(reviewLine(panel)).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
     )
@@ -553,18 +633,22 @@ describe('Run form in the panel', () => {
 
     // While the reload is in flight
     expect(await runPanel()).toBe(panel)
-    expect(sourceRadio(panel, /all results/i)).toBeChecked()
+    expect(currentRunStep(panel)).toBe('Review')
 
     act(() => finishReload!(fanOutItems(4, 'S2A_RELOADED')))
     await waitFor(() => expect(reviewLine(panel)).toHaveTextContent(/\b4 jobs\b/i))
     expect(await runPanel()).toBe(panel)
+    expect(currentRunStep(panel)).toBe('Review')
     expect(vi.mocked(searchItems).mock.calls.length).toBe(callsBefore + 1)
+
+    await goToRunStep(panel, 'Run on')
+    expect(sourceRadio(panel, /all results/i)).toBeChecked()
   })
 
   it('asks to confirm above the confirmation threshold and blocks above the ceiling as pins change', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(CONFIRM_JOBS_ABOVE + 1, 'S2A_A'))
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Review' })
 
     const confirm = within(panel).getByRole('checkbox', {
       name: new RegExp(`yes, start ${CONFIRM_JOBS_ABOVE + 1} jobs`, 'i'),
@@ -585,7 +669,7 @@ describe('Run form in the panel', () => {
       isUserCollection: true,
       collection: workspaceCollection,
     })
-    const panel = await openForm('pinned', { process: anyDatasetWorkflow })
+    const panel = await openForm('pinned', { process: anyDatasetWorkflow, step: 'Review' })
 
     expect(await within(panel).findByText(/cannot read private data/i)).toBeInTheDocument()
     expect(runWorkflowButton(panel)).toBeDisabled()
@@ -593,7 +677,7 @@ describe('Run form in the panel', () => {
 
   it('includes the area once one is drawn on the map', async () => {
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Inputs' })
     expect(within(panel).getByText(/draw an area on the map/i)).toBeInTheDocument()
 
     act(() => {
@@ -638,10 +722,10 @@ describe('Run form in the panel', () => {
     ])
   })
 
-  it('goes back to the form with the same process, source and inputs on Run again', async () => {
+  it('goes back to the form on Run on with the same process, source and inputs on Run again', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Inputs' })
     const threshold = within(panel).getByLabelText('Threshold')
     await user.clear(threshold)
     await user.type(threshold, '0.5')
@@ -649,9 +733,10 @@ describe('Run form in the panel', () => {
     await runAndWait(user, panel)
     await user.click(within(panel).getByRole('button', { name: 'Run again' }))
 
-    expect(await within(panel).findByRole('button', { name: 'Run workflow' })).toBeInTheDocument()
+    expect(await within(panel).findByRole('heading', { name: 'Run on' })).toBeInTheDocument()
     expect(panel).toHaveTextContent('NDVI')
     expect(sourceRadio(panel, /pinned items/i)).toBeChecked()
+    await goToRunStep(panel, 'Inputs')
     expect(within(panel).getByLabelText('Threshold')).toHaveValue(0.5)
   })
 })
@@ -667,15 +752,16 @@ describe('Run form details', () => {
     act(() => {
       dataFinderStore.send({ type: 'storeAoi', aoi })
     })
-    const panel = await openForm('item', { item })
+    const panel = await openForm('item', { item, step: 'Inputs' })
 
     expect(panel).toHaveTextContent('STAC item')
     expect(panel).toHaveTextContent(item.id)
     expect(panel).toHaveTextContent(/the area drawn on the map/i)
     expect(within(panel).queryByRole('textbox', { name: 'STAC item' })).toBeNull()
     expect(within(panel).getByLabelText('Threshold')).toHaveValue(0.3)
-    expect(panel).toHaveTextContent('my-ws')
 
+    await goToRunStep(panel, 'Review')
+    expect(panel).toHaveTextContent('my-ws')
     await user.click(runWorkflowButton(panel))
     await waitFor(() => expect(launchWorkflow).toHaveBeenCalledTimes(1))
     expect(fetchWorkspaceTokens).toHaveBeenCalledWith('my-ws', 'token')
@@ -684,8 +770,10 @@ describe('Run form details', () => {
     expect(String(sentVariables(0).threshold)).toBe('0.3')
 
     await user.click(await within(panel).findByRole('button', { name: 'Run again' }))
+    await goToRunStep(panel, 'Inputs')
     await user.click(areaCheckbox(panel))
     expect(areaCheckbox(panel)).not.toBeChecked()
+    await goToRunStep(panel, 'Review')
     await user.click(runWorkflowButton(panel))
     await waitFor(() => expect(launchWorkflow).toHaveBeenCalledTimes(2))
     expect(sentVariables(1)).not.toHaveProperty('aoi')
@@ -696,7 +784,7 @@ describe('Run form details', () => {
     const user = userEvent.setup()
     const panel = await openForm(
       'item',
-      { item },
+      { item, step: 'Review' },
       { auth: signedInAuth({ currentWorkspace: undefined }) },
     )
 
@@ -708,7 +796,7 @@ describe('Run form details', () => {
 
   it('disables Run workflow and sends no job when the item has no self link', async () => {
     const user = userEvent.setup()
-    const panel = await openForm('item', { item: itemWithoutLink })
+    const panel = await openForm('item', { item: itemWithoutLink, step: 'Review' })
 
     expect(within(panel).getByText(/this item has no link/i)).toBeInTheDocument()
     expect(runWorkflowButton(panel)).toBeDisabled()
@@ -752,20 +840,22 @@ describe('Run form details', () => {
     async ({ arrange, message }) => {
       const user = userEvent.setup()
       await arrange()
-      const panel = await openForm('item', { item })
+      const panel = await openForm('item', { item, step: 'Inputs' })
       const threshold = within(panel).getByLabelText('Threshold')
       await user.clear(threshold)
       await user.type(threshold, '0.5')
+      await goToRunStep(panel, 'Review')
       await user.click(runWorkflowButton(panel))
 
       expect(await within(panel).findByText(message)).toBeInTheDocument()
       expect(runWorkflowButton(panel)).toBeInTheDocument()
+      await goToRunStep(panel, 'Inputs')
       expect(within(panel).getByLabelText('Threshold')).toHaveValue(0.5)
     },
   )
 
   it('disables the Run on choices that cannot be used, with the reason', async () => {
-    const panel = await openForm('results')
+    const panel = await openForm('results', { step: 'Run on' })
 
     expect(sourceRadio(panel, /single item/i)).toBeEnabled()
     expect(panel).toHaveTextContent(/pick an item: press run ndvi on a result card/i)
@@ -776,10 +866,11 @@ describe('Run form details', () => {
 
   it('runs All results on the first results a run can start, and says so', async () => {
     const capText = /uses the first/i
-    const panel = await openForm('results')
+    const panel = await openForm('results', { step: 'Review' })
     await waitFor(() =>
       expect(reviewLine(panel)).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
     )
+    await goToRunStep(panel, 'Run on')
     expect(panel).not.toHaveTextContent(capText)
 
     // More results than a run can start
@@ -793,8 +884,10 @@ describe('Run form details', () => {
         new RegExp(`uses the first ${MAX_JOBS_PER_RUN} of ${overCeiling} results`, 'i'),
       ),
     )
+    await goToRunStep(panel, 'Review')
     expect(reviewLine(panel)).toHaveTextContent(new RegExp(`\\b${MAX_JOBS_PER_RUN} jobs\\b`, 'i'))
     expect(panel).not.toHaveTextContent(new RegExp(`at most ${MAX_JOBS_PER_RUN} jobs`, 'i'))
+    await goToRunStep(panel, 'Run on')
 
     // At the Items tab's cap, the search may have more results than were loaded
     vi.mocked(searchItems).mockResolvedValue(fanOutItems(MAX_TOTAL_ITEMS, 'S2A_CAP'))
@@ -825,7 +918,7 @@ describe('Run form details', () => {
           })
         }),
     )
-    const panel = await openForm('pinned', { process: anyDatasetWorkflow })
+    const panel = await openForm('pinned', { process: anyDatasetWorkflow, step: 'Review' })
     await user.click(runWorkflowButton(panel))
 
     await waitFor(() => expect(launchWorkflow).toHaveBeenCalledTimes(4))
@@ -846,20 +939,27 @@ describe('Run form details', () => {
   it('shows date fields for date inputs, blocks a half-filled date range and sends the dates', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned', { process: datesWorkflow })
+    const panel = await openForm('pinned', { process: datesWorkflow, step: 'Inputs' })
+    const dateFields = () => {
+      const start = within(panel).getByLabelText('Start date')
+      const [periodStart, periodEnd] = Array.from(
+        panel.querySelectorAll<HTMLInputElement>('input[type="date"]'),
+      ).filter((field) => field !== start)
+      return { start, periodStart, periodEnd }
+    }
 
-    const start = within(panel).getByLabelText('Start date')
+    const { start, periodStart, periodEnd } = dateFields()
     expect(start).toHaveAttribute('type', 'date')
-    const [periodStart, periodEnd] = Array.from(
-      panel.querySelectorAll<HTMLInputElement>('input[type="date"]'),
-    ).filter((field) => field !== start)
     expect(periodEnd).toBeDefined()
 
     fireEvent.change(start, { target: { value: '2025-06-01' } })
     fireEvent.change(periodStart, { target: { value: '2025-06-01' } })
-    expect(runWorkflowButton(panel)).toBeDisabled()
+    // A date range with one end set keeps the form on Inputs
+    expect(nextButton(panel)).toBeDisabled()
 
-    fireEvent.change(periodEnd, { target: { value: '2025-06-30' } })
+    fireEvent.change(dateFields().periodEnd, { target: { value: '2025-06-30' } })
+    expect(nextButton(panel)).toBeEnabled()
+    await goToRunStep(panel, 'Review')
     expect(runWorkflowButton(panel)).toBeEnabled()
     await user.click(runWorkflowButton(panel))
 
@@ -869,33 +969,31 @@ describe('Run form details', () => {
     expect(String(sentVariables(0).period)).toContain('2025-06-30')
   })
 
-  it('blocks a run while a required input is empty and names it', async () => {
+  it('keeps the form on Inputs until the required inputs are set, and names them', async () => {
     const user = userEvent.setup()
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned', { process: requiredInputsWorkflow })
+    const panel = await openForm('pinned', { process: requiredInputsWorkflow, step: 'Inputs' })
 
-    expect(runWorkflowButton(panel)).toBeDisabled()
-    expect(
-      within(panel).getByText(
-        'Burn change needs Baseline date range, Area of interest. Set them to run.',
-      ),
-    ).toBeInTheDocument()
+    expect(nextButton(panel)).toBeDisabled()
+    expect(panel).toHaveTextContent('Set Baseline date range, Area of interest to continue.')
 
     const [rangeStart, rangeEnd] = Array.from(
       panel.querySelectorAll<HTMLInputElement>('input[type="date"]'),
     )
     fireEvent.change(rangeStart, { target: { value: '2023-05-01' } })
     expect(within(panel).getByText('Set both dates.')).toBeInTheDocument()
+    expect(nextButton(panel)).toBeDisabled()
     fireEvent.change(rangeEnd, { target: { value: '2023-05-31' } })
-    expect(
-      within(panel).getByText('Burn change needs Area of interest. Set it to run.'),
-    ).toBeInTheDocument()
-    expect(runWorkflowButton(panel)).toBeDisabled()
+    expect(panel).toHaveTextContent('Set Area of interest to continue.')
+    expect(nextButton(panel)).toBeDisabled()
 
     act(() => {
       dataFinderStore.send({ type: 'storeAoi', aoi })
     })
-    await waitFor(() => expect(runWorkflowButton(panel)).toBeEnabled())
+    await waitFor(() => expect(nextButton(panel)).toBeEnabled())
+    expect(panel).not.toHaveTextContent(/to continue\./)
+
+    await goToRunStep(panel, 'Review')
     expect(within(panel).queryByText(/Burn change needs/)).not.toBeInTheDocument()
     await user.click(runWorkflowButton(panel))
 
@@ -918,10 +1016,15 @@ describe('Saved set in the run panel', () => {
 
   it('opens on the saved set chosen in the store and runs one job per item with its saved link', async () => {
     const user = userEvent.setup()
-    const panel = await openForm('set', { process: anyDatasetWorkflow, setId: set.id })
+    const panel = await openForm('set', {
+      process: anyDatasetWorkflow,
+      setId: set.id,
+      step: 'Run on',
+    })
 
     expect(sourceRadio(panel, /saved set/i)).toBeChecked()
     expect(await within(panel).findByRole('radio', { name: /coastal set/i })).toBeChecked()
+    await goToRunStep(panel, 'Review')
     await waitFor(() => expect(reviewLine(panel)).toHaveTextContent(/\b3 jobs\b/i))
 
     expect(await runAndWait(user, panel)).toHaveTextContent(/\b3 jobs started\b/i)
@@ -938,12 +1041,19 @@ describe('Saved set in the run panel', () => {
     ])
     vi.mocked(fetchSavedSets).mockResolvedValue([summaryOf(mixedSet)])
     vi.mocked(fetchSavedSet).mockResolvedValue(mixedSet)
-    const panel = await openForm('set', { process: anyDatasetWorkflow, setId: mixedSet.id })
+    const panel = await openForm('set', {
+      process: anyDatasetWorkflow,
+      setId: mixedSet.id,
+      step: 'Review',
+    })
 
     await waitFor(() => expect(privateCountMessage(panel, 2).length).toBeGreaterThan(0))
     expect(runWorkflowButton(panel)).toBeDisabled()
 
+    // Another workflow opens its own form, on About
     chooseProcess(ndviWorkflow)
+    await waitFor(() => expect(currentRunStep(panel)).toBe('About'))
+    await goToRunStep(panel, 'Review')
     await waitFor(() => expect(runWorkflowButton(panel)).toBeEnabled())
     expect(privateCountMessage(panel, 2)).toHaveLength(0)
   })
@@ -978,26 +1088,30 @@ describe('Review date span', () => {
       dated('S2A_AUG', '2026-08-13T11:00:00Z'),
       dated('S2A_JUL', '2026-07-01T11:00:00Z'),
     ])
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Review' })
     expect(reviewLine(panel)).toHaveTextContent(/3 jobs · items from 25 May to 13 Aug 2026/i)
   })
 
   it('shows the date of one item', async () => {
-    const panel = await openForm('item', { item: dated('S2A_ONE', '2025-06-01T11:00:00Z') })
+    const panel = await openForm('item', {
+      item: dated('S2A_ONE', '2025-06-01T11:00:00Z'),
+      step: 'Review',
+    })
     expect(reviewLine(panel)).toHaveTextContent(/1 job\b.*1 Jun 2025/i)
     expect(reviewLine(panel)).not.toHaveTextContent(/\bto\b/i)
   })
 
   it('shows one date for items from the same day', async () => {
     pinItems([dated('S2A_AM', '2025-06-01T09:00:00Z'), dated('S2A_PM', '2025-06-01T15:00:00Z')])
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Review' })
     expect(reviewLine(panel)).toHaveTextContent(/2 jobs\b.*1 Jun 2025/i)
     expect(reviewLine(panel)).not.toHaveTextContent(/\bto\b/i)
   })
 
   it('has no date fields for a workflow with no date input', async () => {
     pinItems(fanOutItems(2))
-    const panel = await openForm('pinned')
+    const panel = await openForm('pinned', { step: 'Inputs' })
+    expect(within(panel).getByLabelText('Threshold')).toBeInTheDocument()
     expect(panel.querySelector('input[type="date"]')).toBeNull()
   })
 })
@@ -1180,7 +1294,7 @@ describe('Job status refresh', () => {
     vi.mocked(fetchCalledJobs).mockResolvedValue(
       jobsResponse([listedJob('job-1', 'ndvi', 'running')]),
     )
-    const panel = await openForm('item', { item: fanOutItem('S2A_SHARED') })
+    const panel = await openForm('item', { item: fanOutItem('S2A_SHARED'), step: 'Review' })
     await user.click(runWorkflowButton(panel))
     await within(panel).findByRole('button', { name: 'View in Workflow outputs' })
     await user.click(hideButton(panel))
@@ -1427,7 +1541,7 @@ describe('Job view in the panel', () => {
     vi.mocked(fetchCalledJobs).mockResolvedValue(
       jobsResponse([listedJob('job-1', 'ndvi', 'running')]),
     )
-    const panel = await openForm('item', { item: fanOutItem('S2A_ONE') })
+    const panel = await openForm('item', { item: fanOutItem('S2A_ONE'), step: 'Review' })
     await user.click(runWorkflowButton(panel))
 
     await user.click(await within(panel).findByRole('button', { name: 'View in Workflow outputs' }))

@@ -17,9 +17,12 @@ import styles from './RunPanel.module.scss'
 const ChosenProcess = ({
   process,
   headingRef,
+  showDescription,
 }: {
   process: ProcessRecord
   headingRef: React.Ref<HTMLHeadingElement>
+  /** A workflow's description is on the first step of its run form instead */
+  showDescription: boolean
 }) => (
   <Flex direction="column" gap="2">
     <Box>
@@ -41,7 +44,7 @@ const ChosenProcess = ({
         <ProcessTypeBadge process={process} />
       </Box>
     </Flex>
-    {process.properties.description && (
+    {showDescription && process.properties.description && (
       <Text size="2" color="gray">
         {process.properties.description}
       </Text>
@@ -176,7 +179,11 @@ export const RunPanel: React.FC = () => {
             <Tabs.Content value="processes" className={styles.content}>
               {chosenProcess ? (
                 <Flex direction="column" gap="5">
-                  <ChosenProcess process={chosenProcess} headingRef={headingRef} />
+                  <ChosenProcess
+                    process={chosenProcess}
+                    headingRef={headingRef}
+                    showDescription={!isWorkflow}
+                  />
                   {isWorkflow && (
                     <WorkflowRunForm
                       key={chosenProcess.id}
