@@ -176,7 +176,13 @@ export const RunPanel: React.FC = () => {
                 <Cross1Icon />
               </IconButton>
             </Flex>
-            <Tabs.Content value="processes" className={styles.content}>
+            {/* Kept mounted while Workflow outputs shows, so the run form keeps its step and inputs */}
+            <Tabs.Content
+              value="processes"
+              forceMount
+              hidden={tab !== 'processes'}
+              className={styles.content}
+            >
               {chosenProcess ? (
                 <Flex direction="column" gap="5">
                   <ChosenProcess

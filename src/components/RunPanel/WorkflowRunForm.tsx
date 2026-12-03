@@ -91,9 +91,23 @@ export const WorkflowRunForm: React.FC<{
   }
 
   if (!run.detail) {
-    if (!run.detailError) return <LoadingIndicator size="2" />
+    // The About step needs the detail, so the listed description shows until it loads
+    const listedDescription = process.properties.description && (
+      <Text size="2" color="gray">
+        {process.properties.description}
+      </Text>
+    )
+    if (!run.detailError) {
+      return (
+        <Flex direction="column" gap="3" align="start">
+          {listedDescription}
+          <LoadingIndicator size="2" />
+        </Flex>
+      )
+    }
     return (
       <Flex direction="column" gap="2" align="start">
+        {listedDescription}
         <Text size="2" color="red">
           {run.detailError}
         </Text>
@@ -161,6 +175,25 @@ export const WorkflowRunForm: React.FC<{
     missingInputs.length === 0 && !run.blockers.some(({ kind }) => kind === 'halfFilledRange')
   const canGoNext = step === 'source' ? hasItems : step === 'inputs' ? inputsReady : true
   const description = run.detail.properties.description ?? process.properties.description
+  // Why Next is disabled on Run on. A single item says so under its choice.
+  const sourceStatus =
+    step !== 'source' || hasItems || run.source === 'item' ? null : run.source === 'set' &&
+      !run.setId ? (
+      <Text size="1" color="gray">
+        Pick a saved set to continue.
+      </Text>
+    ) : run.items === undefined ? (
+      <Flex gap="2" align="center">
+        <LoadingIndicator size="1" />
+        <Text size="1" color="gray">
+          Loading the items…
+        </Text>
+      </Flex>
+    ) : (
+      <Text size="1" color="gray">
+        There are no items to run on. Choose another source to continue.
+      </Text>
+    )
 
   return (
     <Flex direction="column" gap="4">
@@ -191,7 +224,12 @@ export const WorkflowRunForm: React.FC<{
               </Text>
             </Flex>
           )}
-          {step === 'source' && <RunSourceChoices run={run} />}
+          {step === 'source' && (
+            <>
+              <RunSourceChoices run={run} />
+              {sourceStatus}
+            </>
+          )}
           {step === 'inputs' && (
             <>
               <RunInputs run={run} />

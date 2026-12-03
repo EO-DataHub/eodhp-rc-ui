@@ -44,6 +44,10 @@
   flex-grow: 1;
   overflow-y: auto;
   padding: var(--space-4);
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 // Sits left of the drawing toolbar in the map's top-right corner

@@ -531,6 +531,53 @@ describe('Run form in the panel', () => {
     expect(within(panel).queryByText(description)).toBeNull()
   })
 
+  it("shows the workflow's listed description when its details fail to load", async () => {
+    const description = ndviWorkflow.properties.description!
+    vi.mocked(fetchItemById).mockResolvedValue({ data: undefined, error: 'Boom' } as never)
+    chooseProcess(ndviWorkflow)
+    openRunPanel({ source: 'pinned' })
+    await renderWithRunPanel()
+    const panel = await runPanel()
+
+    await within(panel).findByRole('button', { name: 'Retry' })
+    expect(within(panel).getByText(description)).toBeInTheDocument()
+  })
+
+  it('keeps the step it was on when the user looks at Workflow outputs and comes back', async () => {
+    const user = userEvent.setup()
+    pinItems(fanOutItems(2, 'S2A_PIN'))
+    const panel = await openForm('pinned', { step: 'Review' })
+
+    await user.click(outputsTab(panel))
+    expect(currentRunStep(panel)).toBeUndefined()
+    await user.click(processesTab(panel))
+    expect(currentRunStep(panel)).toBe('Review')
+  })
+
+  it('says why Next is disabled on Run on when there are no pinned items', async () => {
+    const panel = await openForm('pinned', { step: 'Run on' })
+    expect(panel).toHaveTextContent(/there are no items to run on/i)
+    expect(nextButton(panel)).toBeDisabled()
+  })
+
+  it('asks for a saved set on Run on, and the note goes once one is picked', async () => {
+    const user = userEvent.setup()
+    const panel = await openForm('set', { step: 'Run on' })
+    expect(panel).toHaveTextContent(/pick a saved set to continue/i)
+    expect(nextButton(panel)).toBeDisabled()
+
+    await user.click(await within(panel).findByRole('radio', { name: /coastal set/i }))
+    await waitFor(() => expect(nextButton(panel)).toBeEnabled())
+    expect(panel).not.toHaveTextContent(/pick a saved set to continue/i)
+  })
+
+  it('says the items are loading on Run on while All results loads', async () => {
+    vi.mocked(searchItems).mockReturnValue(new Promise(() => undefined))
+    const panel = await openForm('results', { step: 'Run on' })
+    expect(panel).toHaveTextContent(/loading the items/i)
+    expect(nextButton(panel)).toBeDisabled()
+  })
+
   it('defaults to Single item, and says how to pick one until an item is picked', async () => {
     // Pinned items no longer win the default
     pinItems(fanOutItems(3, 'S2A_PIN'))
