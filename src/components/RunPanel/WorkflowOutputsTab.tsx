@@ -5,9 +5,10 @@ import { Button, Flex, IconButton, SegmentedControl, Text, Tooltip } from '@radi
 import type { WorkflowJob } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
-import { formatOrderDate } from '@/library/orderUtils'
+import { formatJobStart, runTimeText } from '@/library/jobOutputs'
 import { jobRows, type JobRow, type VisitJob } from '@/library/runPanelJobs'
 import { JobStatus, JobView } from './JobView'
+import { JobRowActions } from './JobRowActions'
 import styles from './RunPanel.module.scss'
 
 type StatusFilter = 'all' | 'successful' | 'running' | 'failed'
@@ -30,7 +31,8 @@ const matchesStatus = ({ status }: JobRow, filter: StatusFilter) => {
   return status === filter
 }
 
-const JobRowEntry = ({ row }: { row: JobRow }) => (
+/** A row of the list. `job` is the listed job, missing for a job just started that is not listed yet. */
+const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => (
   <li className={styles.jobRow}>
     <Flex direction="column" gap="1">
       <Flex justify="between" align="center" gap="2">
@@ -49,9 +51,18 @@ const JobRowEntry = ({ row }: { row: JobRow }) => (
           {row.itemId}
         </Text>
       )}
-      <Text size="1" color="gray">
-        Started {formatOrderDate(row.created)}
-      </Text>
+      <Flex justify="between" align="center" gap="2">
+        <Text size="1" color="gray">
+          Started {formatJobStart(job?.started ?? row.created)}
+          {job && ` · ${runTimeText(job.started ?? row.created, job.finished)}`}
+        </Text>
+        {job && (
+          <JobRowActions
+            job={job}
+            title={row.itemId ? `${row.workflowTitle} on ${row.itemId}` : row.workflowTitle}
+          />
+        )}
+      </Flex>
     </Flex>
   </li>
 )
@@ -89,6 +100,7 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
   const rows = jobRows(jobs, visitJobs)
   const openRow = openJobId ? rows.find((row) => row.id === openJobId) : undefined
   const shownRows = rows.filter((row) => matchesStatus(row, statusFilter))
+  const jobsById = new Map(jobs.map((job) => [job.id, job]))
 
   if (openRow) {
     return (
@@ -131,7 +143,7 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
     return (
       <ul className={styles.jobList}>
         {shownRows.map((row) => (
-          <JobRowEntry key={row.id} row={row} />
+          <JobRowEntry key={row.id} row={row} job={jobsById.get(row.id)} />
         ))}
       </ul>
     )

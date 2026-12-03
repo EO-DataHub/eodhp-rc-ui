@@ -133,8 +133,9 @@ export const useWorkflowJobDetails = ({
     }
   }
 
-  const handleDownloadAsset = async (href: string) => {
-    if (!workspaceTokens?.access) return
+  /** Downloads an asset, and resolves to whether it did, so a caller can report a failure itself. */
+  const handleDownloadAsset = async (href: string): Promise<boolean> => {
+    if (!workspaceTokens?.access) return false
 
     setAssetError(null)
 
@@ -166,12 +167,14 @@ export const useWorkflowJobDetails = ({
       anchor.click()
       document.body.removeChild(anchor)
       URL.revokeObjectURL(objectUrl)
+      return true
     } catch (error) {
       if (error instanceof Error) {
         setAssetError(error)
       } else {
         setAssetError(new Error('Failed to download asset'))
       }
+      return false
     }
   }
 

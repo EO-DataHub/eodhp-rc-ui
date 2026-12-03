@@ -1648,6 +1648,100 @@ describe('Job view in the panel', () => {
     expect(downloadButtons(panel)).toHaveLength(0)
   })
 
+  it('shows when each row started, with the date and time, and how long it ran', async () => {
+    const user = userEvent.setup()
+    startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+
+    expect(row).toHaveTextContent(/Started \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}\s*·\s*took 3 min/)
+    // The list does not read each job's results
+    expect(fetchJobResults).not.toHaveBeenCalled()
+  })
+
+  it("opens a row's technical details from its icon", async () => {
+    const user = userEvent.setup()
+    startedJobs([[viewedJob('job-fail', 'failed', { message: 'Broken' }), 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+
+    await user.click(within(row).getByRole('button', { name: /^technical details/i }))
+    expect(await screen.findByRole('dialog', { name: /job details/i })).toBeInTheDocument()
+  })
+
+  it("lists a row's outputs in its Download menu once opened, data files first, and downloads one", async () => {
+    const download = vi.fn(() => Promise.resolve(new Response('data')))
+    vi.stubGlobal('fetch', download)
+    const user = userEvent.setup()
+    startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+    expect(fetchJobResults).not.toHaveBeenCalled()
+
+    await user.click(within(row).getByRole('button', { name: /^download/i }))
+    const menu = await screen.findByRole('menu')
+    const cog = await within(menu).findByRole('menuitem', { name: 'NDVI GeoTIFF' })
+    expect(fetchJobResults).toHaveBeenCalledWith(jobResultsHref('job-ok'), 'ws-token')
+    for (const data of DATA_ASSET_TITLES) {
+      for (const other of OTHER_ASSET_TITLES) {
+        expect(isBefore(within(menu).getByText(data), within(menu).getByText(other))).toBe(true)
+      }
+    }
+
+    await user.click(cog)
+    await waitFor(() => expect(download).toHaveBeenCalled())
+    expect(String((download.mock.calls[0] as unknown[])[0])).toBe(
+      assetHref('S2A_OUT_1', 'ndvi.tif'),
+    )
+  })
+
+  it('reports a download that fails after its menu is closed', async () => {
+    let failDownload: ((response: Response) => void) | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (failDownload = resolve))),
+    )
+    const user = userEvent.setup()
+    startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+
+    await user.click(within(row).getByRole('button', { name: /^download/i }))
+    const menu = await screen.findByRole('menu')
+    await user.click(await within(menu).findByRole('menuitem', { name: 'NDVI GeoTIFF' }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+
+    act(() => failDownload?.(new Response('denied', { status: 403 })))
+    expect(await within(row).findByRole('alert')).toHaveTextContent(/download failed/i)
+  })
+
+  it('times a queued job that has not started from when it was created', async () => {
+    const user = userEvent.setup()
+    const queued = { ...viewedJob('job-queued', 'running'), status: 'accepted', started: undefined }
+    startedJobs([[queued as unknown as WorkflowJob, 'S2A_IN_1']])
+    const panel = await openOutputs(user)
+    const row = await waitFor(() => jobRow(panel, 'S2A_IN_1'))
+
+    expect(row).toHaveTextContent(/running for/)
+    expect(row).not.toHaveTextContent(/NaN/)
+  })
+
+  it('has no Download on a row of a job that has not succeeded', async () => {
+    const user = userEvent.setup()
+    startedJobs([
+      [viewedJob('job-run', 'running'), 'S2A_IN_1'],
+      [viewedJob('job-fail', 'failed'), 'S2A_IN_2'],
+    ])
+    const panel = await openOutputs(user)
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(2))
+
+    for (const row of jobRowsIn(panel)) {
+      expect(within(row).queryByRole('button', { name: /^download/i })).toBeNull()
+      expect(within(row).getByRole('button', { name: /^technical details/i })).toBeInTheDocument()
+    }
+  })
+
   it('opens the job details modal from Technical details', async () => {
     const user = userEvent.setup()
     const panel = await viewJob(user, viewedJob('job-fail', 'failed', { message: 'Broken' }))

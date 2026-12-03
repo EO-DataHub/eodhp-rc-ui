@@ -7,6 +7,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator
 import { Callout } from '@/components/Callout/Callout'
 import { JobDetailsModal } from '@/components/JobDetailsModal/JobDetailsModal'
 import type { JobRow } from '@/library/runPanelJobs'
+import { itemAssets, runTimeText } from '@/library/jobOutputs'
 import styles from './RunPanel.module.scss'
 
 const STATUS_COLORS: Record<WorkflowJob['status'], 'blue' | 'green' | 'red'> = {
@@ -21,25 +22,6 @@ export const JobStatus = ({ status }: { status?: WorkflowJob['status'] }) =>
   ) : (
     <Badge color="gray">starting</Badge>
   )
-
-interface ResultAsset {
-  key: string
-  href: string
-  title?: string
-  type?: string
-  roles?: string[]
-}
-
-const isDataAsset = ({ roles, type }: ResultAsset) =>
-  !!roles?.includes('data') || /geotiff|cloud-optimized/i.test(type ?? '')
-
-/** A result item's assets, data files first. */
-const itemAssets = (item: Item): ResultAsset[] => {
-  const assets = Object.entries(item.assets ?? {}).map(
-    ([key, asset]) => ({ key, ...(asset as Omit<ResultAsset, 'key'>) }) as ResultAsset,
-  )
-  return [...assets.filter(isDataAsset), ...assets.filter((asset) => !isDataAsset(asset))]
-}
 
 const AssetList = ({ item, onDownload }: { item: Item; onDownload: (href: string) => void }) => (
   <ul className={styles.jobList}>
@@ -58,14 +40,6 @@ const AssetList = ({ item, onDownload }: { item: Item; onDownload: (href: string
 
 const formatTime = (date: Date) =>
   date.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' })
-
-/** "Started 14:02 · took 3 min", or "running for 3 min" while the job runs. */
-const runTimeText = (started: string, finished: string | null | undefined) => {
-  const start = new Date(started)
-  const end = finished ? new Date(finished) : new Date()
-  const minutes = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60_000))
-  return `Started ${formatTime(start)} · ${finished ? 'took' : 'running for'} ${minutes} min`
-}
 
 /**
  * A job's status and outputs in the Workflow outputs tab. The links, IDs and logs are in the job
@@ -151,6 +125,7 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
           </Text>
         )}
         <Text size="1" color="gray">
+          Started {formatTime(new Date(job?.started ?? row.created))} ·{' '}
           {runTimeText(job?.started ?? row.created, job?.finished)}
         </Text>
       </Flex>
