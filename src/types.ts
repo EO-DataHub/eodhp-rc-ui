@@ -15,6 +15,8 @@ export interface Catalog {
   conformsTo: string[]
 }
 
+export type RenderBand = number | string
+
 export interface BaseStacRender {
   title: string
   assets: string[]
@@ -26,9 +28,15 @@ export interface BaseStacRender {
   resampling?: string
   expression?: string
   minmax_zoom?: [number, number]
-  bidx?: number[]
+  // Band indexes or names. The per-asset object form is not yet in a released spec version.
+  bidx?: RenderBand[] | Record<string, RenderBand[]>
+  tilematrixsets?: Record<string, unknown>
   // the following fields are not part of the STAC Render Extension
   variable?: string
+  // titiler-xarray slicing parameters
+  datetime?: string
+  sel?: string | string[]
+  drop_dim?: string
   tileMatrixSetId?: string
   scale?: number
   multiscale?: boolean
@@ -38,6 +46,8 @@ export interface BaseStacRender {
   return_mask?: boolean
   quicklook_georeference?: string
   auth?: boolean
+  // Set on the render the UI uses when a collection defines none
+  isFallback?: boolean
 }
 
 // The STAC Render Extension does not define an id field, so we add it to make
@@ -135,12 +145,14 @@ export interface Item {
   assets: {
     thumbnail: {
       href: string
+      type?: string
       roles: string[]
       size: number
       location: string
     }
     [key: string]: {
       href: string
+      type?: string
       roles: string[]
       size: number
       location: string
@@ -226,7 +238,22 @@ export interface InputParameterEntry {
   description?: string
   default?: unknown
   variableRef?: string // Platform variable name to resolve (e.g., "STAC_ITEM_LINK", "STAC_COLLECTION_NAME", "AOI")
+  hubType?: HubType // How the Hub fills the input; resolved before variableRef
+  cwlType?: string // How the workflow receives the input (workflows only)
+  staging?: 'assets' | 'metadata' // How much stage-in fetches for a Directory input
+  required?: boolean // False when the workflow can run without the input
 }
+
+/** How the Hub fills a catalogue input. */
+export type HubType =
+  | 'stac-item'
+  | 'stac-items'
+  | 'stac-search'
+  | 'pin-set'
+  | 'aoi'
+  | 'bbox'
+  | 'date'
+  | 'date-range'
 
 export interface ProcessDetail extends ProcessRecord {
   links?: { href: string; rel: string; type?: string; title?: string }[]

@@ -5,11 +5,16 @@ import {
   getCollectionRoutePath,
   getItemDownloadUrl,
   getWorkflowOutputDownloadUrl,
+  getWorkflowOutputCatalogueItemUrl,
+  getWorkflowOutputFinderUrl,
   getWorkflowOutputDownloadUrlFromItemHref,
+  isPrivateItem,
   parseProcessingResultsHref,
   parseCollectionPath,
   parseItemDownloadSearch,
 } from './catalogUtils'
+import { parsePermalinkParams } from '@/utils/permalink'
+import { getHubOrigin } from '@/services/apiUrlUtils'
 
 // setupTests.ts stubs URL for object URLs; these helpers need the real one.
 beforeAll(() => {
@@ -131,6 +136,103 @@ describe('getWorkflowOutputDownloadUrl', () => {
   })
 })
 
+describe('getWorkflowOutputCatalogueItemUrl', () => {
+  const catalogueItemUrl = (itemId: string) =>
+    `${getHubOrigin()}/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/eodh-ndwi/catalogs/eodh-ndwi/collections/ndwi-run/items/${itemId}`
+
+  it('builds the catalogue item URL from a static results collection on the workspace host', () => {
+    const item = { id: 'out-1', links: [] } as unknown as Item
+    expect(
+      getWorkflowOutputCatalogueItemUrl(
+        item,
+        'https://sg2.test.eodatahub-workspaces.org.uk/files/workspaces-eodhp-test/processing-results/eodh-ndwi/eodh-ndwi/ndwi-run.json',
+      ),
+    ).toBe(catalogueItemUrl('out-1'))
+  })
+
+  it("builds it from the item's catalogue collection link", () => {
+    const item = {
+      id: 'out 2',
+      links: [
+        {
+          rel: 'collection',
+          href: 'https://test.eodatahub.org.uk/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/eodh-ndwi/catalogs/eodh-ndwi/collections/ndwi-run',
+        },
+      ],
+    } as unknown as Item
+    expect(getWorkflowOutputCatalogueItemUrl(item)).toBe(catalogueItemUrl('out%202'))
+  })
+
+  it('uses the given API origin', () => {
+    const item = { id: 'out-1', links: [] } as unknown as Item
+    expect(
+      getWorkflowOutputCatalogueItemUrl(
+        item,
+        'https://sg2.test.eodatahub-workspaces.org.uk/files/workspaces-eodhp-test/processing-results/eodh-ndwi/eodh-ndwi/ndwi-run.json',
+        'https://hub.example',
+      ),
+    ).toBe(
+      'https://hub.example/api/catalogue/stac/catalogs/user/catalogs/sg2/catalogs/processing-results/catalogs/eodh-ndwi/catalogs/eodh-ndwi/collections/ndwi-run/items/out-1',
+    )
+  })
+
+  it('gives undefined without a processing results collection', () => {
+    expect(getWorkflowOutputCatalogueItemUrl({ id: 'x', links: [] } as unknown as Item)).toBe(
+      undefined,
+    )
+  })
+})
+
+describe('getWorkflowOutputFinderUrl', () => {
+  const collectionHref =
+    'https://eodatahub.org.uk/api/catalogue/stac/catalogs/user/catalogs/npl/catalogs/processing-results/catalogs/qa-workflow/catalogs/airbus_phr_qa/collections/qa_documentation'
+
+  it('builds the finder URL from the item collection link', () => {
+    const item = {
+      id: 'i',
+      links: [{ rel: 'collection', href: collectionHref }],
+    } as unknown as Item
+    const url = getWorkflowOutputFinderUrl(item)!
+    expect(url).toBe(
+      '/finder/npl/processing-results/catalogs/qa-workflow/catalogs/airbus_phr_qa/collections/qa_documentation',
+    )
+    expect(parseCollectionPath(url.replace(/^\/finder\//, ''))).toMatchObject({
+      type: 'job',
+      workspace: 'npl',
+      collectionId: 'qa_documentation',
+    })
+  })
+
+  it('uses the results collection href when the item has no collection link', () => {
+    const item = { id: 'i', links: [] } as unknown as Item
+    expect(getWorkflowOutputFinderUrl(item, collectionHref)).toBe(
+      '/finder/npl/processing-results/catalogs/qa-workflow/catalogs/airbus_phr_qa/collections/qa_documentation',
+    )
+  })
+
+  it('returns undefined for items outside processing results', () => {
+    const item = {
+      id: 'x',
+      links: [
+        { rel: 'collection', href: 'https://eodatahub.org.uk/api/catalogue/stac/collections/c' },
+      ],
+    } as unknown as Item
+    expect(getWorkflowOutputFinderUrl(item)).toBeUndefined()
+  })
+
+  it('sets the map view to the given bounds', () => {
+    const item = { id: 'i', links: [] } as unknown as Item
+    const url = getWorkflowOutputFinderUrl(item, collectionHref, [-1.5, 50.5, 0.5, 51.5])!
+    const [, query] = url.split('?')
+    expect(parsePermalinkParams(new URLSearchParams(query)).bounds).toEqual([-1.5, 50.5, 0.5, 51.5])
+  })
+
+  it('ignores 3D bounds', () => {
+    const item = { id: 'i', links: [] } as unknown as Item
+    expect(getWorkflowOutputFinderUrl(item, collectionHref, [0, 0, 0, 1, 1, 1])).not.toContain('?')
+  })
+})
+
 describe('workflow outputs on the workspace host', () => {
   const filesBase =
     'https://sparkgeouser.eodatahub-workspaces.org.uk/files/workspaces-eodhp/processing-results/raster-calculate/cat_b445'
@@ -192,5 +294,45 @@ describe('workflow outputs on the workspace host', () => {
       ],
     } as unknown as Item
     expect(getWorkflowOutputDownloadUrl(item)).toContain('/collections/col_b445?')
+  })
+})
+
+describe('isPrivateItem', () => {
+  const publicHref =
+    'https://hub.example/api/catalogue/stac/catalogs/public/collections/sentinel2_ard/items/S2A_1'
+  const workspaceItemHref =
+    'https://hub.example/api/catalogue/stac/catalogs/user/catalogs/my-ws/catalogs/commercial-data/collections/purchased_s2/items/PURCHASED_1'
+
+  it('treats an item from a user collection as private', () => {
+    expect(isPrivateItem({ isUserCollection: true, href: publicHref })).toBe(true)
+  })
+
+  it('treats an item from a collection under a workspace catalog as private', () => {
+    const purchased = collection({
+      id: 'purchased_s2',
+      links: [
+        {
+          rel: 'self',
+          href: 'https://hub.example/api/catalogue/stac/catalogs/user/catalogs/my-ws/catalogs/commercial-data/collections/purchased_s2',
+        },
+      ] as Collection['links'],
+    })
+    expect(isPrivateItem({ collection: purchased, href: publicHref })).toBe(true)
+    expect(isPrivateItem({ collection: jobCollection })).toBe(true)
+  })
+
+  it('treats an item whose self link is under a workspace catalog as private', () => {
+    expect(isPrivateItem({ href: workspaceItemHref })).toBe(true)
+    expect(
+      isPrivateItem({ isUserCollection: false, collection: null, href: workspaceItemHref }),
+    ).toBe(true)
+  })
+
+  it('treats a public item as not private', () => {
+    expect(
+      isPrivateItem({ isUserCollection: false, collection: collection(), href: publicHref }),
+    ).toBe(false)
+    expect(isPrivateItem({ href: publicHref })).toBe(false)
+    expect(isPrivateItem({})).toBe(false)
   })
 })

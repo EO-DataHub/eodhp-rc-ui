@@ -1,9 +1,29 @@
-import { getDefaultCollectionRender, resolveTilesUrl } from './collectionRenderingConfig'
+import {
+  getDefaultCollectionRender,
+  getItemRenderOptions,
+  resolveTilesUrl,
+} from './collectionRenderingConfig'
 import type { Item, StacRender } from '@/types'
 
-/** A pinned item's id: the item and the render it is shown with. */
-export const getPinnedItemId = (item: Item, collectionRender: StacRender) =>
-  [item.id, collectionRender.id].join('-')
+/**
+ * The workflow run a workflow output item belongs to, from its catalogue self link:
+ * `.../processing-results/.../collections/{run}/items/{id}`. Runs on the same input make outputs
+ * with the same item id, so the run tells them apart.
+ */
+const workflowRunOf = (item: Item) => {
+  const self = item.links?.find((link) => link.rel === 'self')?.href
+  return self?.match(/\/processing-results\/(?:.+\/)?collections\/([^/]+)\/items\/[^/]+\/?$/)?.[1]
+}
+
+/**
+ * A pinned item's id: the item and the render it is shown with, and for a workflow output, the
+ * run it came from.
+ */
+export const getPinnedItemId = (item: Item, collectionRender: StacRender) => {
+  const id = [item.id, collectionRender.id].join('-')
+  const run = workflowRunOf(item)
+  return run ? `${id}@${run}` : id
+}
 
 /**
  * Brings pinned items saved by an earlier version of the application up to date with the
@@ -23,7 +43,14 @@ export function refreshPinnedItems(items: Item[]): Item[] {
   for (const item of items) {
     const isUserCollection = item.isUserCollection ?? false
     const collection = item.collectionRef ?? { id: item.collection }
-    const render = getDefaultCollectionRender(collection, isUserCollection, item.render?.id)
+    const savedId = item.render?.id
+    const fromCollection = getDefaultCollectionRender(collection, isUserCollection, savedId)
+    // A collection with no renders offers its items' own renders, so a pin can be saved with one
+    const fromItem =
+      savedId && fromCollection.id !== savedId
+        ? getItemRenderOptions(item).find((option) => option.id === savedId)
+        : undefined
+    const render = fromItem ?? fromCollection
     const pinId = getPinnedItemId(item, render)
     if (seen.has(pinId)) continue
     seen.add(pinId)
@@ -31,7 +58,7 @@ export function refreshPinnedItems(items: Item[]): Item[] {
       ...item,
       pinId,
       render,
-      tilesUrl: resolveTilesUrl(item, render, isUserCollection) ?? '',
+      tilesUrl: resolveTilesUrl(item, render) ?? '',
     })
   }
   return refreshed

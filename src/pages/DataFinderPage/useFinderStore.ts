@@ -1,14 +1,18 @@
 import MapboxDraw, { DrawCreateEvent, DrawMode, DrawModeChangeEvent } from '@mapbox/mapbox-gl-draw'
 import { createStore } from '@xstate/store'
 import { MapInstance } from 'react-map-gl/maplibre'
-import { Collection, StacRender, Item } from '@/types'
+import { Collection, StacRender, Item, ProcessRecord } from '@/types'
 import {
   collectionRenderingConfig,
   resolveTilesUrl,
   getCollectionConfigKey,
-  PLACEHOLDER_RENDER,
+  getCollectionRenders,
+  getItemRenderOptions,
+  FALLBACK_RENDER,
 } from '@/library/collectionRenderingConfig'
 import { movePinnedItem } from '@/library/pinnedLayerOrder'
+import type { RunSource } from '@/hooks/useWorkflowRun'
+import type { VisitJob } from '@/library/runPanelJobs'
 import { getPinnedItemId, refreshPinnedItems } from '@/library/pinnedItemRenders'
 import * as turf from '@turf/turf'
 
@@ -28,6 +32,9 @@ export type SecondaryPanel =
   | 'collection-info'
   | 'integration-tools'
   | undefined
+
+/** Which of the run panel and the secondary panel is drawn above the other where they overlap */
+type TopPanel = 'run' | 'secondary'
 
 export type InfoPanelTab = 'metadata' | 'assets' | 'resources' | 'download'
 
@@ -55,14 +62,47 @@ interface AppContext {
   queryFilter?: object
   page: number
   pinnedItems: Item[]
+  // Latest tile error message per pinned item, by pin id
+  tileErrors: Record<string, string>
   hoveredItem?: Item
   collection?: Collection
   collectionRenderOptions: StacRender[]
   collectionRender?: StacRender
   isUserCollection: boolean
+  chosenProcess?: ProcessRecord
+  isRunPanelOpen: boolean
+  topPanel: TopPanel
+  /** What a workflow runs on, kept while the run panel is hidden or no workflow is chosen */
+  runSource?: RunSource
+  /** The item for the "This item" source */
+  runItem?: Item
+  /** The saved set for the "Saved set" source */
+  runSetId?: string
+  /** Jobs started from the run panel in this visit, for the badge and the Workflow outputs tab */
+  visitJobs: VisitJob[]
+  /** The job shown in place of the list in the Workflow outputs tab */
+  openJobId?: string
+  /** The sidebar shows the dataset list in place of the items */
+  isDatasetListOpen: boolean
 }
 
 export { getPinnedItemId }
+
+/**
+ * Whether `item` is the pinned item: the same pin id, or for an item without one, the same item
+ * and render.
+ */
+const isSamePin = (pinnedItem: Item, item: Item) =>
+  item.pinId
+    ? pinnedItem.pinId === item.pinId
+    : pinnedItem.id === item.id && pinnedItem.render?.id === item.render?.id
+
+const withoutTileError = (tileErrors: Record<string, string>, pinId: string | undefined) => {
+  if (!pinId || !(pinId in tileErrors)) return tileErrors
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { [pinId]: _removed, ...rest } = tileErrors
+  return rest
+}
 
 const dataFinderStore = createStore({
   // Initial context
@@ -82,11 +122,21 @@ const dataFinderStore = createStore({
     queryFilter: undefined,
     page: 0,
     pinnedItems: [],
+    tileErrors: {},
     hoveredItem: undefined,
     collection: undefined,
     collectionRenderOptions: [],
     collectionRender: undefined,
     isUserCollection: false,
+    chosenProcess: undefined,
+    isRunPanelOpen: false,
+    topPanel: 'run',
+    runSource: undefined,
+    runItem: undefined,
+    runSetId: undefined,
+    visitJobs: [],
+    openJobId: undefined,
+    isDatasetListOpen: false,
   } as AppContext,
   // Transitions
   on: {
@@ -120,10 +170,11 @@ const dataFinderStore = createStore({
         page: 0,
       }
     },
-    setSecondaryPanel: (context, event: { panel: SecondaryPanel }) => {
+    setSecondaryPanel: (context, event: { panel: SecondaryPanel }): typeof context => {
       return {
         ...context,
         secondaryPanel: event.panel,
+        topPanel: event.panel ? 'secondary' : context.topPanel,
         // Opening the collection info panel generically always starts on the first tab
         collectionInfoTab:
           event.panel === 'collection-info' ? 'metadata' : context.collectionInfoTab,
@@ -141,6 +192,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         secondaryPanel: 'collection-info',
+        topPanel: 'secondary',
         collectionInfoTab: event.tab,
       }
     },
@@ -169,6 +221,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         secondaryPanel: 'item-info',
+        topPanel: 'secondary',
         infoPanelItem: event.item,
         infoPanelTab: tab,
       }
@@ -195,6 +248,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         secondaryPanel: 'integration-tools',
+        topPanel: 'secondary',
         infoPanelItem: event.item,
       }
     },
@@ -331,7 +385,7 @@ const dataFinderStore = createStore({
       const pinnedItem = {
         ...event.item,
         pinId: pinnedItemId,
-        tilesUrl: resolveTilesUrl(event.item, event.collectionRender, event.isUserCollection) ?? '',
+        tilesUrl: resolveTilesUrl(event.item, event.collectionRender) ?? '',
         isLicenseProprietary: event.isLicenseProprietary,
         isUserCollection: event.isUserCollection,
         collectionName: event.collectionName,
@@ -352,7 +406,19 @@ const dataFinderStore = createStore({
       return {
         ...context,
         pinnedItems: context.pinnedItems.filter((i) => i.pinId !== event.item.pinId),
+        tileErrors: withoutTileError(context.tileErrors, event.item.pinId),
       }
+    },
+    setTileError: (context, event: { pinId: string; message: string }) => {
+      if (context.tileErrors[event.pinId] === event.message) return context
+      return {
+        ...context,
+        tileErrors: { ...context.tileErrors, [event.pinId]: event.message },
+      }
+    },
+    clearTileError: (context, event: { pinId: string }) => {
+      const tileErrors = withoutTileError(context.tileErrors, event.pinId)
+      return tileErrors === context.tileErrors ? context : { ...context, tileErrors }
     },
     movePinnedItem: (context, event: { fromPinId: string; toPinId: string }) => {
       return {
@@ -384,7 +450,7 @@ const dataFinderStore = createStore({
         .map((item) => ({
           ...item,
           pinId: getPinnedItemId(item, event.collectionRender),
-          tilesUrl: resolveTilesUrl(item, event.collectionRender, event.isUserCollection) ?? '',
+          tilesUrl: resolveTilesUrl(item, event.collectionRender) ?? '',
           isLicenseProprietary: event.isLicenseProprietary,
           isUserCollection: event.isUserCollection,
           collectionName: event.collectionName,
@@ -399,6 +465,7 @@ const dataFinderStore = createStore({
     },
     clearAllPinnedItems: {
       pinnedItems: [],
+      tileErrors: {},
     },
     hoveredItemChange: (context, event: { item: Item | undefined }) => {
       return {
@@ -410,7 +477,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         pinnedItems: context.pinnedItems.map((pinnedItem) => {
-          if (pinnedItem.id === event.item.id && pinnedItem.render?.id === event.item.render?.id) {
+          if (isSamePin(pinnedItem, event.item)) {
             return {
               ...pinnedItem,
               mapRender: {
@@ -428,7 +495,7 @@ const dataFinderStore = createStore({
       return {
         ...context,
         pinnedItems: context.pinnedItems.map((pinnedItem) => {
-          if (pinnedItem.id === event.item.id && pinnedItem.render?.id === event.item.render?.id) {
+          if (isSamePin(pinnedItem, event.item)) {
             return {
               ...pinnedItem,
               mapRender: {
@@ -470,11 +537,7 @@ const dataFinderStore = createStore({
       const collectionConfig =
         collectionRenderingConfig[getCollectionConfigKey(collection.id, isUserCollection)]
 
-      const baseRenders = collectionConfig?.renders ?? {}
-      const renders = {
-        ...baseRenders,
-        ...collection.renders,
-      }
+      const renders = getCollectionRenders(collection, isUserCollection)
 
       let collectionRenderOptions = Object.entries(renders).map(([id, render]) => ({
         ...render,
@@ -483,7 +546,7 @@ const dataFinderStore = createStore({
 
       // If no renders are available, create a placeholder render option
       if (collectionRenderOptions.length === 0) {
-        collectionRenderOptions = [PLACEHOLDER_RENDER]
+        collectionRenderOptions = [FALLBACK_RENDER]
       }
 
       // Merge in the collection configuration
@@ -508,6 +571,18 @@ const dataFinderStore = createStore({
         infoPanelItem: undefined,
       }
     },
+    // Collections with no renders of their own (such as workflow output stubs) can still have
+    // item renders, so offer those once the first item is known.
+    setItemRenderOptions: (context, event: { item: Item }) => {
+      if (!context.collectionRender?.isFallback) return context
+      const collectionRenderOptions = getItemRenderOptions(event.item)
+      if (collectionRenderOptions.length === 0) return context
+      return {
+        ...context,
+        collectionRenderOptions,
+        collectionRender: collectionRenderOptions[0],
+      }
+    },
     setCollectionRender: (_, event: { collectionRender: StacRender | undefined }) => ({
       collectionRender: event.collectionRender,
     }),
@@ -525,6 +600,53 @@ const dataFinderStore = createStore({
       }
       return { ...context, aoi: event.aoi }
     },
+    chooseProcess: (context, event: { process: ProcessRecord }) => ({
+      ...context,
+      chosenProcess: event.process,
+    }),
+    /** Clears the process and the item chosen for it, so the next process does not open on a stale item */
+    clearProcess: (context) => ({
+      ...context,
+      chosenProcess: undefined,
+      runItem: undefined,
+      runSource: context.runSource === 'item' ? undefined : context.runSource,
+    }),
+    /** Opens the run panel. An item makes it run on that item. */
+    openRunPanel: (context, event: { item?: Item }): typeof context => ({
+      ...context,
+      isRunPanelOpen: true,
+      topPanel: 'run',
+      ...(event.item && { runSource: 'item', runItem: event.item }),
+    }),
+    hideRunPanel: (context) => ({ ...context, isRunPanelOpen: false }),
+    /** A press inside a panel brings it above the other */
+    bringPanelToTop: (context, event: { panel: TopPanel }): typeof context =>
+      context.topPanel === event.panel ? context : { ...context, topPanel: event.panel },
+    setRunSource: (context, event: { source: RunSource }) => ({
+      ...context,
+      runSource: event.source,
+    }),
+    setRunSetId: (context, event: { setId: string }) => ({ ...context, runSetId: event.setId }),
+    /** Forgets the process, what it runs on and the jobs of this visit, for example on leaving the page */
+    resetRunPanel: (context): typeof context => ({
+      ...context,
+      chosenProcess: undefined,
+      isRunPanelOpen: false,
+      topPanel: 'run',
+      runSource: undefined,
+      runItem: undefined,
+      runSetId: undefined,
+      visitJobs: [],
+      openJobId: undefined,
+    }),
+    addVisitJobs: (context, event: { jobs: VisitJob[] }) => ({
+      ...context,
+      visitJobs: [...context.visitJobs, ...event.jobs],
+    }),
+    openJob: (context, event: { jobId: string }) => ({ ...context, openJobId: event.jobId }),
+    closeJob: (context) => ({ ...context, openJobId: undefined }),
+    openDatasetList: (context) => ({ ...context, isDatasetListOpen: true }),
+    closeDatasetList: (context) => ({ ...context, isDatasetListOpen: false }),
   },
 })
 
