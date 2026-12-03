@@ -87,7 +87,7 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
     return runPanel()
   }
 
-  // The panel opens on the process list, and This item is kept for the workflow chosen from it
+  // The panel opens on the process list, and Single item is kept for the workflow chosen from it
   const expectProcessListForThisItem = async (
     user: ReturnType<typeof userEvent.setup>,
     panel: HTMLElement,
@@ -96,7 +96,7 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
     expect(dataFinderStore.getSnapshot().context.chosenProcess).toBeUndefined()
 
     await user.click(await within(panel).findByText('NDVI', { exact: true }))
-    expect(await within(panel).findByRole('radio', { name: /this item/i })).toBeChecked()
+    expect(await within(panel).findByRole('radio', { name: /single item/i })).toBeChecked()
     expect(panel).toHaveTextContent(item.id)
   }
 
@@ -105,7 +105,7 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
     choose(ndviWorkflow)
     const panel = await runFromWorkflowsTab(user)
 
-    expect(await within(panel).findByRole('radio', { name: /this item/i })).toBeChecked()
+    expect(await within(panel).findByRole('radio', { name: /single item/i })).toBeChecked()
     expect(panel).toHaveTextContent('NDVI')
     expect(panel).toHaveTextContent(item.id)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -121,7 +121,7 @@ describe('IntegrationToolsPanel Workflows tab opens the run panel', () => {
     await within(panel).findByRole('heading', { name: /^all processes$/i })
 
     await user.click(await within(panel).findByText('NDVI', { exact: true }))
-    expect(await within(panel).findByRole('radio', { name: /this item/i })).toBeChecked()
+    expect(await within(panel).findByRole('radio', { name: /single item/i })).toBeChecked()
     expect(panel).toHaveTextContent(item.id)
   })
 

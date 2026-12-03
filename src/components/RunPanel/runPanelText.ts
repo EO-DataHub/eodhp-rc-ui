@@ -14,10 +14,10 @@ interface BadgeState {
   jobs?: WorkflowJob[]
 }
 
-const sourceText = (source: RunSource, pinnedCount: number) => {
+const sourceText = (source: RunSource, pinnedCount: number, hasItem: boolean) => {
   switch (source) {
     case 'item':
-      return '1 item'
+      return hasItem ? '1 item' : 'no item picked'
     case 'pinned':
       return plural(pinnedCount, 'pinned item')
     case 'set':
@@ -57,7 +57,7 @@ export const runPanelBadgeText = ({
     // An item from another dataset is not one the notebook opens
     return item && processAppliesTo(process, item.collection) ? `${title} · ${item.id}` : title
   }
-  // The same default as the run form: the item when there is one, otherwise the pinned items
-  const runSource = source ?? (item ? 'item' : 'pinned')
-  return `${title} · ${sourceText(runSource, pinnedCount)}`
+  // The same default as the run form: a single item
+  const runSource = source ?? 'item'
+  return `${title} · ${sourceText(runSource, pinnedCount, !!item)}`
 }

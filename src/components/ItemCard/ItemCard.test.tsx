@@ -243,7 +243,7 @@ describe('ItemCard Run button opens the run panel', () => {
     await user.click(screen.getByRole('button', { name: 'Run NDVI' }))
 
     const panel = await runPanel()
-    expect(sourceRadio(panel, /this item/i)).toBeChecked()
+    expect(sourceRadio(panel, /single item/i)).toBeChecked()
     expect(panel).toHaveTextContent(item.id)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -256,7 +256,7 @@ describe('ItemCard Run button opens the run panel', () => {
     await user.click(screen.getByRole('button', { name: 'Run NDVI' }))
 
     const panel = await runPanel()
-    expect(sourceRadio(panel, /this item/i)).toBeChecked()
+    expect(sourceRadio(panel, /single item/i)).toBeChecked()
     expect(panel).toHaveTextContent('S2B_PINNED')
     expect(screen.queryByRole('dialog')).toBeNull()
   })

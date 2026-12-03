@@ -40,7 +40,7 @@ export const WorkflowRunForm: React.FC<{
   const run = useWorkflowRun({
     workflow: process,
     item: runItem,
-    source: runSource ?? (runItem ? 'item' : 'pinned'),
+    source: runSource ?? 'item',
     onSourceChange: (source) => dataFinderStore.send({ type: 'setRunSource', source }),
     setId: runSetId,
     onSetIdChange: (setId) => dataFinderStore.send({ type: 'setRunSetId', setId }),

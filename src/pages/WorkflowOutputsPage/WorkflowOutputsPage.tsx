@@ -34,11 +34,7 @@ export const WorkflowOutputsPage: React.FC = () => {
     jobId?: string
   }>()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-  // Set by the run panel's Open Workflow outputs link, to show one workflow's jobs
-  const workflowFilter = searchParams.get('workflow') ?? ''
-  // Keeps the workflow filter when a job opens and closes
-  const filterQuery = workflowFilter ? `?workflow=${encodeURIComponent(workflowFilter)}` : ''
+  const [searchParams] = useSearchParams()
   // The workspace an opened job ran in, when it is not the listed workspace: jobs started on
   // shared workflows run in the workflow's own workspace
   const jobWorkspaceParam = searchParams.get('jobWorkspace') ?? ''
@@ -54,20 +50,12 @@ export const WorkflowOutputsPage: React.FC = () => {
   const handleJobModalOpenChange = (open: boolean) => {
     setIsJobModalOpen(open)
     if (!open && jobIdParam) {
-      void navigate(`/my-data/workflow-outputs${filterQuery}`)
+      void navigate('/my-data/workflow-outputs')
     }
   }
 
   const handleResetFilters = () => {
     setSelectedStatus('all')
-    if (workflowFilter) clearWorkflowFilter()
-  }
-
-  const clearWorkflowFilter = () => {
-    setSearchParams((params) => {
-      params.delete('workflow')
-      return params
-    })
   }
 
   const sharedResultsWorkspaceName = import.meta.env.VITE_WORKFLOW_RESULTS_WORKSPACE_NAME
@@ -212,18 +200,13 @@ export const WorkflowOutputsPage: React.FC = () => {
     }
   }, [jobFromUrl])
 
-  // The workflow and status filters cover the jobs loaded so far. There is no search: with
-  // paging it could only search loaded jobs, and an older job would look missing.
-  const filteredJobs = useMemo(() => {
-    let filtered = allJobs
-    if (workflowFilter) {
-      filtered = filtered.filter((job) => job.processID === workflowFilter)
-    }
-    if (selectedStatus !== 'all') {
-      filtered = filtered.filter((job) => job.status === selectedStatus)
-    }
-    return filtered
-  }, [allJobs, selectedStatus, workflowFilter])
+  // The status filter covers the jobs loaded so far. There is no search: with paging it could
+  // only search loaded jobs, and an older job would look missing.
+  const filteredJobs = useMemo(
+    () =>
+      selectedStatus === 'all' ? allJobs : allJobs.filter((job) => job.status === selectedStatus),
+    [allJobs, selectedStatus],
+  )
 
   // A failed later page is shown next to Load more, so the main error is only for the first page
   const firstPageError = isOwnNextPageError ? null : jobsError
@@ -284,19 +267,9 @@ export const WorkflowOutputsPage: React.FC = () => {
           <Flex justify="between" align="center" mb="3">
             <Text size="2" color="gray">
               {`Showing ${displayJobs.length} job${displayJobs.length !== 1 ? 's' : ''}`}
-              {(selectedStatus !== 'all' || workflowFilter) && ' (filtered)'}
+              {selectedStatus !== 'all' && ' (filtered)'}
               {hasNextPage && ', newest first. Load more to see older jobs.'}
             </Text>
-            {workflowFilter && (
-              <Flex align="center" gap="2">
-                <Text size="2">
-                  Workflow: <strong>{workflowFilter}</strong>
-                </Text>
-                <Button size="1" variant="soft" color="gray" onClick={clearWorkflowFilter}>
-                  Show all workflows
-                </Button>
-              </Flex>
-            )}
             {isOwnNextPageError && (
               <Text size="2" color="red">
                 Could not load more jobs. Try Load more again.
@@ -353,7 +326,6 @@ export const WorkflowOutputsPage: React.FC = () => {
                             setIsJobModalOpen(true)
                             if (workflowWorkspace) {
                               const query = new URLSearchParams()
-                              if (workflowFilter) query.set('workflow', workflowFilter)
                               if (
                                 job.workspace &&
                                 job.workspace !== workflowWorkspace &&

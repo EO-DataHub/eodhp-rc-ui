@@ -49,7 +49,7 @@ import { useSavedSet, useSavedSets } from './useSavedSets'
 export type RunSource = 'item' | 'pinned' | 'set' | 'results'
 
 export const SOURCE_LABELS: Record<RunSource, string> = {
-  item: 'This item',
+  item: 'Single item',
   pinned: 'Pinned items',
   set: 'Saved set',
   results: 'All results',
@@ -194,8 +194,9 @@ export const useWorkflowRun = ({
 
   const sourceUnavailableReason = (option: RunSource): string | undefined => {
     switch (option) {
+      // The default source, so it stays open with no item: its note says how to pick one
       case 'item':
-        return item ? undefined : 'Open an item on the map to run on it'
+        return undefined
       case 'pinned':
         return pinnedItems.length > 0 ? undefined : 'Pin some items on the map first'
       case 'set':
@@ -209,6 +210,9 @@ export const useWorkflowRun = ({
   }
 
   const sourceNote = (option: RunSource): string | undefined => {
+    if (option === 'item') {
+      return item ? undefined : `Pick an item: press Run ${workflowTitle} on a result card.`
+    }
     if (option !== 'results' || !results || results.length <= MAX_JOBS_PER_RUN) return undefined
     // At the cap, the search may have more results than were loaded
     const total = resultsCapped ? `${resultsCap}+` : `${results.length}`

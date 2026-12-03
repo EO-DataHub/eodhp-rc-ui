@@ -19,7 +19,9 @@ import { MAX_TOTAL_ITEMS, PAGE_SIZE } from '@/hooks/useItemsQuery'
 import {
   aoi,
   anyDatasetWorkflow,
+  allProcesses,
   fetchProcessesFromFixtures,
+  listRecord,
   item,
   ITEM_SELF_HREF,
   itemNotebook,
@@ -297,7 +299,35 @@ describe('Run panel and process list', () => {
     expect(isBefore(other, await processEntry(panel, 'NDVI'))).toBe(true)
   })
 
-  it('chooses a process from the list, and Clear NDVI shows the list again', async () => {
+  it('says when no process runs on the open dataset, above the processes for other datasets', async () => {
+    // Only processes tied to datasets, as one with none runs on every dataset
+    vi.mocked(fetchCatalogue).mockImplementation((params: { type?: string } = {}) =>
+      Promise.resolve({
+        data: {
+          items: allProcesses
+            .filter((record) => !params.type || record.properties.type === params.type)
+            .filter((record) => record.properties.applicableCollections?.length)
+            .map(listRecord),
+        } as never,
+        error: null,
+      }),
+    )
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+
+    act(() => {
+      dataFinderStore.send({
+        type: 'setCollection',
+        collection: { ...landsat, id: 'no_processes', title: 'No processes' } as Collection,
+      })
+    })
+
+    const none = await within(panel).findByText('No processes for this dataset.')
+    expect(isBefore(none, await otherDatasetsHeading(panel))).toBe(true)
+  })
+
+  it('chooses a process from the list, and Back to processes list shows the list again', async () => {
     const user = userEvent.setup()
     openRunPanel()
     await renderWithRunPanel()
@@ -309,7 +339,7 @@ describe('Run panel and process list', () => {
       expect(within(panel).queryByRole('heading', { name: /^processes for /i })).toBeNull(),
     )
 
-    await user.click(within(panel).getByRole('button', { name: 'Clear NDVI' }))
+    await user.click(within(panel).getByRole('button', { name: 'Back to processes list' }))
     expect(dataFinderStore.getSnapshot().context.chosenProcess).toBeUndefined()
     expect(
       await within(panel).findByRole('heading', { name: 'Processes for Sentinel-2 ARD' }),
@@ -419,10 +449,36 @@ describe('Run form in the panel', () => {
     const one = fanOutItem('S2A_ONE')
     const panel = await openForm('item', { item: one })
 
-    expect(sourceRadio(panel, /this item/i)).toBeChecked()
+    expect(sourceRadio(panel, /single item/i)).toBeChecked()
     expect(panel).toHaveTextContent('S2A_ONE')
     expect(reviewLine(panel)).toHaveTextContent(/\b1 job\b/i)
     expect(within(panel).queryByRole('button', { name: 'Next' })).toBeNull()
+  })
+
+  it('defaults to Single item, and says how to pick one until an item is picked', async () => {
+    // Pinned items no longer win the default
+    pinItems(fanOutItems(3, 'S2A_PIN'))
+    chooseProcess(ndviWorkflow)
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+    await within(panel).findByRole('button', { name: 'Run workflow' })
+
+    expect(sourceRadio(panel, /single item/i)).toBeChecked()
+    expect(panel).toHaveTextContent(/pick an item: press run ndvi on a result card/i)
+    expect(runWorkflowButton(panel)).toBeDisabled()
+  })
+
+  it('shows the badge as no item picked when Single item has no item', async () => {
+    const user = userEvent.setup()
+    chooseProcess(ndviWorkflow)
+    openRunPanel()
+    await renderWithRunPanel()
+
+    await user.click(hideButton(await runPanel()))
+    expect(
+      screen.getByRole('button', { name: /NDVI selected · no item picked/i }),
+    ).toBeInTheDocument()
   })
 
   it('runs on the pinned items, and the job count follows pins and unpins', async () => {
@@ -545,7 +601,7 @@ describe('Run form in the panel', () => {
     })
     await waitFor(() =>
       expect(
-        within(panel).getByRole('checkbox', { name: /include area of interest/i }),
+        within(panel).getByRole('checkbox', { name: /only run on my area of interest/i }),
       ).toBeChecked(),
     )
   })
@@ -604,7 +660,7 @@ describe('Run form details', () => {
   const launches = () => vi.mocked(launchWorkflow).mock.calls
   const sentVariables = (index: number) => launches()[index][1] as Record<string, unknown>
   const areaCheckbox = (panel: HTMLElement) =>
-    within(panel).getByRole('checkbox', { name: /include area of interest/i })
+    within(panel).getByRole('checkbox', { name: /only run on my area of interest/i })
 
   it('sends the Hub values, the drawn area and the user values, and leaves the area out once unticked', async () => {
     const user = userEvent.setup()
@@ -711,7 +767,8 @@ describe('Run form details', () => {
   it('disables the Run on choices that cannot be used, with the reason', async () => {
     const panel = await openForm('results')
 
-    expect(sourceRadio(panel, /this item/i)).toBeDisabled()
+    expect(sourceRadio(panel, /single item/i)).toBeEnabled()
+    expect(panel).toHaveTextContent(/pick an item: press run ndvi on a result card/i)
     expect(sourceRadio(panel, /pinned items/i)).toBeDisabled()
     expect(panel).toHaveTextContent(/pin some items on the map first/i)
     expect(sourceRadio(panel, /all results/i)).toBeEnabled()
@@ -906,7 +963,7 @@ describe('Dataset list from the process list', () => {
     await user.click(await processEntry(panel, 'NDVI'))
     expect(isDatasetListOpen()).toBe(false)
 
-    await user.click(within(panel).getByRole('button', { name: 'Clear NDVI' }))
+    await user.click(within(panel).getByRole('button', { name: 'Back to processes list' }))
     await user.click(await processEntry(panel, 'Landsat surface temperature'))
     expect(isDatasetListOpen()).toBe(true)
   })
@@ -1016,21 +1073,6 @@ describe('Workflow outputs tab', () => {
     expect(
       await screen.findByRole('button', { name: /NDVI · 1 running, 1 finished/i }),
     ).toBeInTheDocument()
-  })
-
-  it('links Open Workflow outputs to the page, filtered to the chosen workflow when there is one', async () => {
-    const user = userEvent.setup()
-    pinItems(fanOutItems(2))
-    const panel = await openForm('pinned')
-    const outputsLink = () => within(panel).getByRole('link', { name: 'Open Workflow outputs' })
-
-    await user.click(outputsTab(panel))
-    expect(outputsLink()).toHaveAttribute('href', '/my-data/workflow-outputs?workflow=ndvi')
-
-    await user.click(processesTab(panel))
-    await user.click(within(panel).getByRole('button', { name: 'Clear NDVI' }))
-    await user.click(outputsTab(panel))
-    expect(outputsLink()).toHaveAttribute('href', '/my-data/workflow-outputs')
   })
 
   it('reads both jobs lists again on Refresh', async () => {

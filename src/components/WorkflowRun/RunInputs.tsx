@@ -15,7 +15,7 @@ import {
 import { AreaPreview } from './AreaPreview'
 import styles from './WorkflowRun.module.scss'
 
-/** The inputs of a run: what the Hub fills in, the area of interest and the fields the user sets. */
+/** The inputs of a run: what is set automatically, the area of interest and the fields the user sets. */
 export const RunInputs: React.FC<{ run: WorkflowRun }> = ({ run }) => {
   const idPrefix = useId()
   const { inputs, values, setValue, hubValueText, aoi: area, includeAoi, setIncludeAoi } = run
@@ -26,9 +26,14 @@ export const RunInputs: React.FC<{ run: WorkflowRun }> = ({ run }) => {
     <Flex direction="column" gap="4">
       {hubInputs.length > 0 && (
         <Flex direction="column" gap="2">
-          <Text size="2" weight="medium">
-            Filled in by the Hub
-          </Text>
+          <Flex direction="column" gap="1">
+            <Text size="2" weight="medium">
+              Set automatically
+            </Text>
+            <Text size="1" color="gray">
+              The site fills these in for you.
+            </Text>
+          </Flex>
           <DataList.Root>
             {hubInputs.map(([key, def]) => (
               <DataList.Item key={key}>
@@ -49,14 +54,22 @@ export const RunInputs: React.FC<{ run: WorkflowRun }> = ({ run }) => {
                 disabled={!area}
                 onCheckedChange={(checked) => setIncludeAoi(checked === true)}
               />
-              Include area of interest
+              Only run on my area of interest
             </Flex>
           </Text>
           {area ? (
-            <AreaPreview area={area} />
+            <>
+              {!includeAoi && (
+                <Text size="1" color="gray">
+                  Runs on the full scene.
+                </Text>
+              )}
+              <AreaPreview area={area} />
+            </>
           ) : (
             <Text size="1" color="gray">
-              Draw an area on the map to include it.
+              Draw an area on the map to run on just that area. Without one, it runs on the full
+              scene.
             </Text>
           )}
         </Flex>

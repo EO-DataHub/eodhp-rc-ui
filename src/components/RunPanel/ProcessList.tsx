@@ -120,10 +120,15 @@ export const ProcessList: React.FC<ProcessListProps> = ({
       {!error && processes.length === 0 && (
         <Callout type="info" message="No workflows or notebooks found." />
       )}
-      {activeTheme && collection && forThisDataset.length === 0 && (
-        <Text size="2" color="gray">
-          No {activeTheme.label.toLowerCase()} processes for this dataset.
-        </Text>
+      {collection && processes.length > 0 && forThisDataset.length === 0 && (
+        <Callout
+          type="info"
+          message={
+            activeTheme
+              ? `No ${activeTheme.label.toLowerCase()} processes for this dataset.`
+              : 'No processes for this dataset.'
+          }
+        />
       )}
       {renderProcesses(forThisDataset)}
       {forOtherDatasets.length > 0 && (

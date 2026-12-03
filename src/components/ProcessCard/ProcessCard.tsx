@@ -1,6 +1,6 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Flex, Text, Badge } from '@radix-ui/themes'
+import { Flex, Text, Badge, Theme } from '@radix-ui/themes'
 import type { ProcessRecord } from '@/types'
 import { ProcessThemeBadge } from '@/components/ProcessTheme/ProcessThemeBadge'
 import styles from './ProcessCard.module.scss'
@@ -41,12 +41,15 @@ export const ProcessCard: React.FC<ProcessCardProps> = ({ record }) => {
       aria-label={`View details for ${title}`}
     >
       <Flex direction="column" p="4" justify="center" flexGrow="1">
-        <Flex gap="2" align="center" mb="2">
-          <Badge size="1" variant="solid" color="blue" highContrast>
-            {type === 'notebook' ? 'Notebook' : 'Workflow'}
-          </Badge>
-          <ProcessThemeBadge process={record} variant="solid" />
-        </Flex>
+        {/* The card is dark, so its soft badges take the dark theme's colours to stay readable */}
+        <Theme appearance="dark" hasBackground={false}>
+          <Flex gap="2" align="center" mb="2">
+            <Badge size="1" variant="soft" color="blue">
+              {type === 'notebook' ? 'Notebook' : 'Workflow'}
+            </Badge>
+            <ProcessThemeBadge process={record} />
+          </Flex>
+        </Theme>
         <Text as="p" size="3" weight="medium" className={styles.text}>
           {title}
         </Text>

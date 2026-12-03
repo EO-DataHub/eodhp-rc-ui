@@ -213,7 +213,8 @@ describe('Run panel on the Data Finder page', () => {
     renderFinder('/finder/sentinel2_ard')
     await chooseOtherCollectionProcess(user)
 
-    await user.click(screen.getByRole('button', { name: /back/i }))
+    // The dataset list's Back, not the run panel's Back to processes list
+    await user.click(screen.getByRole('button', { name: /^back$/i }))
     await waitFor(() => expect(datasetList()).toBeNull())
     expect(queryFilter()).toEqual(cloudFilter)
   })

@@ -1,5 +1,4 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
 import { useSelector } from '@xstate/store/react'
 import { ReloadIcon } from '@radix-ui/react-icons'
 import { Button, Flex, Text } from '@radix-ui/themes'
@@ -49,8 +48,6 @@ interface WorkflowOutputsTabProps {
   /** A list is being read, so Refresh waits for it. */
   isRefreshing: boolean
   visitJobs: readonly VisitJob[]
-  /** The chosen workflow, to filter the Workflow outputs page to. */
-  workflowId?: string
 }
 
 /**
@@ -65,12 +62,8 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
   onRefresh,
   isRefreshing,
   visitJobs,
-  workflowId,
 }) => {
   const openJobId = useSelector(dataFinderStore, (state) => state.context.openJobId)
-  const pageLink = workflowId
-    ? `/my-data/workflow-outputs?workflow=${encodeURIComponent(workflowId)}`
-    : '/my-data/workflow-outputs'
 
   const rows = jobRows(jobs, visitJobs)
   const openRow = openJobId ? rows.find((row) => row.id === openJobId) : undefined
@@ -126,9 +119,6 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
         </Flex>
       )}
       {list()}
-      <Button variant="soft" color="gray" asChild>
-        <Link to={pageLink}>Open Workflow outputs</Link>
-      </Button>
     </Flex>
   )
 }

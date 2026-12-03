@@ -70,7 +70,7 @@ interface AppContext {
   topPanel: TopPanel
   /** What a workflow runs on, kept while the run panel is hidden or no workflow is chosen */
   runSource?: RunSource
-  /** The item for the "This item" source */
+  /** The item for the "Single item" source */
   runItem?: Item
   /** The saved set for the "Saved set" source */
   runSetId?: string

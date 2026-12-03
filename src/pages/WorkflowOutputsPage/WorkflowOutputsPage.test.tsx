@@ -1,3 +1,4 @@
+import { URL as NodeURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -27,9 +28,6 @@ const jobs = [
   workflowJob('job-ndvi-2', 'ndvi'),
   workflowJob('job-clip-1', 'clip'),
 ]
-
-const renderPage = (url: string) =>
-  render(withProviders(<WorkflowOutputsPage />, { url, path: '/my-data/workflow-outputs' }))
 
 const LocationProbe = () => {
   const location = useLocation()
@@ -62,6 +60,8 @@ const calledJob = {
 
 beforeEach(() => {
   stubBrowserGlobals()
+  // setupTests.ts replaces URL with an object, and job links are read with new URL()
+  vi.stubGlobal('URL', NodeURL)
   vi.mocked(fetchJobsForWorkspace).mockResolvedValue({ jobs, links: [], numberTotal: jobs.length })
   vi.mocked(fetchCalledJobs).mockResolvedValue({ jobs: [], links: [], numberTotal: 0 })
 })
@@ -69,21 +69,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks()
   vi.unstubAllGlobals()
-})
-
-describe('Workflow outputs filtered to one workflow', () => {
-  it('shows only the jobs of the workflow in the workflow URL parameter', async () => {
-    renderPage('/my-data/workflow-outputs?workflow=ndvi')
-    expect(await screen.findByText('job-ndvi-1')).toBeInTheDocument()
-    expect(screen.getByText('job-ndvi-2')).toBeInTheDocument()
-    expect(screen.queryByText('job-clip-1')).toBeNull()
-  })
-
-  it('shows every job when the URL has no workflow parameter', async () => {
-    renderPage('/my-data/workflow-outputs')
-    expect(await screen.findByText('job-ndvi-1')).toBeInTheDocument()
-    expect(screen.getByText('job-clip-1')).toBeInTheDocument()
-  })
 })
 
 describe('Workflow outputs job address', () => {

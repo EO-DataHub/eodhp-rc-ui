@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Heading, IconButton, Tabs, Text } from '@radix-ui/themes'
-import { Cross1Icon, MixerHorizontalIcon } from '@radix-ui/react-icons'
+import { ArrowLeftIcon, Cross1Icon, MixerHorizontalIcon } from '@radix-ui/react-icons'
 import { useSelector } from '@xstate/store/react'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import type { ProcessRecord } from '@/types'
@@ -22,23 +22,24 @@ const ChosenProcess = ({
   headingRef: React.Ref<HTMLHeadingElement>
 }) => (
   <Flex direction="column" gap="2">
-    <Flex align="start" justify="between" gap="2">
-      <Flex direction="column" gap="1">
-        <Heading as="h2" size="4" tabIndex={-1} ref={headingRef}>
-          {process.properties.title}
-        </Heading>
-        <Box>
-          <ProcessTypeBadge process={process} />
-        </Box>
-      </Flex>
+    <Box>
       <Button
         size="1"
         variant="soft"
         color="gray"
         onClick={() => dataFinderStore.send({ type: 'clearProcess' })}
       >
-        Clear {process.properties.title}
+        <ArrowLeftIcon aria-hidden="true" />
+        Back to processes list
       </Button>
+    </Box>
+    <Flex direction="column" gap="1">
+      <Heading as="h2" size="4" tabIndex={-1} ref={headingRef}>
+        {process.properties.title}
+      </Heading>
+      <Box>
+        <ProcessTypeBadge process={process} />
+      </Box>
     </Flex>
     {process.properties.description && (
       <Text size="2" color="gray">
@@ -209,7 +210,6 @@ export const RunPanel: React.FC = () => {
                 onRefresh={refreshJobs}
                 isRefreshing={userQuery.isFetching || sharedQuery.isFetching}
                 visitJobs={visitJobs}
-                workflowId={isWorkflow ? chosenProcess.id : undefined}
               />
             </Tabs.Content>
           </Tabs.Root>
