@@ -12,11 +12,13 @@ export const ProcessesCataloguePage: React.FC = () => {
     searchInput,
     typeFilter,
     collectionFilter,
+    themeFilter,
     isLoading,
     error,
     setSearchQuery,
     setTypeFilter,
     setCollectionFilter,
+    setThemeFilter,
     setPage,
     clearAllFilters,
     retry,
@@ -30,7 +32,11 @@ export const ProcessesCataloguePage: React.FC = () => {
     }
   }, [])
 
-  const hasActiveFilters = Boolean(searchQuery) || typeFilter !== 'all' || Boolean(collectionFilter)
+  const hasActiveFilters =
+    Boolean(searchQuery) ||
+    typeFilter !== 'all' ||
+    Boolean(collectionFilter) ||
+    Boolean(themeFilter)
 
   return (
     <ProcessCatalogueView
@@ -44,6 +50,8 @@ export const ProcessesCataloguePage: React.FC = () => {
           onTypeFilterChange={setTypeFilter}
           collectionFilter={collectionFilter}
           onCollectionFilterChange={setCollectionFilter}
+          themeFilter={themeFilter}
+          onThemeFilterChange={setThemeFilter}
           hasActiveFilters={hasActiveFilters}
           onClearAll={clearAllFilters}
         />
