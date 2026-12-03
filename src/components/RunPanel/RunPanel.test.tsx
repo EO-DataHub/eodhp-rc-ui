@@ -1144,6 +1144,79 @@ describe('Workflow outputs tab', () => {
     expect(fourth).toHaveTextContent(/clip.*successful/i)
   })
 
+  it('filters the jobs by status, with jobs just started counted as running', async () => {
+    const user = userEvent.setup()
+    pinItems(fanOutItems(1, 'S2A_NEW'))
+    vi.mocked(fetchCalledJobs).mockResolvedValue(
+      jobsResponse([
+        listedJob('ran-1', 'clip', 'successful', '2026-11-02T08:00:00Z'),
+        listedJob('runs-1', 'clip', 'running', '2026-11-02T09:00:00Z'),
+        listedJob('failed-1', 'clip', 'failed', '2026-11-02T10:00:00Z'),
+      ]),
+    )
+    const panel = await openForm('pinned')
+    // Started in this visit and not listed yet, so it has no status
+    await runAndWait(user, panel)
+
+    await user.click(outputsTab(panel))
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(4))
+    const statusFilter = (name: string) => within(panel).getByRole('radio', { name })
+    expect(statusFilter('All')).toBeChecked()
+
+    await user.click(statusFilter('Successful'))
+    expect(jobRowsIn(panel)).toHaveLength(1)
+    expect(jobRowsIn(panel)[0]).toHaveTextContent(/successful/i)
+
+    await user.click(statusFilter('Running'))
+    expect(jobRowsIn(panel)).toHaveLength(2)
+    expect(jobRowsIn(panel)[0]).toHaveTextContent('S2A_NEW')
+    expect(jobRowsIn(panel)[1]).toHaveTextContent(/running/i)
+
+    await user.click(statusFilter('Failed'))
+    expect(jobRowsIn(panel)).toHaveLength(1)
+    expect(jobRowsIn(panel)[0]).toHaveTextContent(/failed/i)
+
+    await user.click(statusFilter('All'))
+    expect(jobRowsIn(panel)).toHaveLength(4)
+  })
+
+  it('counts a queued job as running', async () => {
+    const user = userEvent.setup()
+    // The jobs API can report "accepted" for a queued job, outside the statuses the type lists
+    const queued = {
+      ...listedJob('queued-1', 'clip', 'running'),
+      status: 'accepted',
+    } as unknown as WorkflowJob
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([queued, listedJob('ran-1', 'clip', 'successful')]),
+    )
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+
+    await user.click(outputsTab(panel))
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(2))
+    await user.click(within(panel).getByRole('radio', { name: 'Running' }))
+    expect(jobRowsIn(panel)).toHaveLength(1)
+    expect(jobRowsIn(panel)[0]).toHaveTextContent(/accepted/i)
+  })
+
+  it('says when no job has the chosen status', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([listedJob('mine-1', 'clip', 'successful')]),
+    )
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+
+    await user.click(outputsTab(panel))
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(1))
+    await user.click(within(panel).getByRole('radio', { name: 'Failed' }))
+    expect(jobRowsIn(panel)).toHaveLength(0)
+    expect(panel).toHaveTextContent('No failed jobs.')
+  })
+
   it("lists a job that is only in the user's own list", async () => {
     const user = userEvent.setup()
     vi.mocked(fetchJobsForWorkspace).mockResolvedValue(

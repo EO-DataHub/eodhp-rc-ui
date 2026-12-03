@@ -1,7 +1,7 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useSelector } from '@xstate/store/react'
 import { ReloadIcon } from '@radix-ui/react-icons'
-import { Button, Flex, Text } from '@radix-ui/themes'
+import { Button, Flex, IconButton, SegmentedControl, Text, Tooltip } from '@radix-ui/themes'
 import type { WorkflowJob } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
@@ -9,6 +9,26 @@ import { formatOrderDate } from '@/library/orderUtils'
 import { jobRows, type JobRow, type VisitJob } from '@/library/runPanelJobs'
 import { JobStatus, JobView } from './JobView'
 import styles from './RunPanel.module.scss'
+
+type StatusFilter = 'all' | 'successful' | 'running' | 'failed'
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'successful', label: 'Successful' },
+  { value: 'running', label: 'Running' },
+  { value: 'failed', label: 'Failed' },
+]
+
+/**
+ * Whether a row shows under the filter. As in the tab's badge, any job that has not succeeded or
+ * failed counts as running: one just started that has no status yet, and one the jobs API reports
+ * as queued ("accepted"), paused or dismissed.
+ */
+const matchesStatus = ({ status }: JobRow, filter: StatusFilter) => {
+  if (filter === 'all') return true
+  if (filter === 'running') return status !== 'successful' && status !== 'failed'
+  return status === filter
+}
 
 const JobRowEntry = ({ row }: { row: JobRow }) => (
   <li className={styles.jobRow}>
@@ -64,9 +84,11 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
   visitJobs,
 }) => {
   const openJobId = useSelector(dataFinderStore, (state) => state.context.openJobId)
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 
   const rows = jobRows(jobs, visitJobs)
   const openRow = openJobId ? rows.find((row) => row.id === openJobId) : undefined
+  const shownRows = rows.filter((row) => matchesStatus(row, statusFilter))
 
   if (openRow) {
     return (
@@ -99,9 +121,16 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
         </Text>
       )
     }
+    if (shownRows.length === 0) {
+      return (
+        <Text size="2" color="gray">
+          No {statusFilter} jobs.
+        </Text>
+      )
+    }
     return (
       <ul className={styles.jobList}>
-        {rows.map((row) => (
+        {shownRows.map((row) => (
           <JobRowEntry key={row.id} row={row} />
         ))}
       </ul>
@@ -111,11 +140,36 @@ export const WorkflowOutputsTab: React.FC<WorkflowOutputsTabProps> = ({
   return (
     <Flex direction="column" gap="4">
       {!error && !isLoading && (
-        <Flex justify="end">
-          <Button variant="ghost" size="1" onClick={onRefresh} loading={isRefreshing}>
-            <ReloadIcon />
-            Refresh
-          </Button>
+        <Flex justify="between" align="center" gap="3">
+          {rows.length > 0 ? (
+            <SegmentedControl.Root
+              size="1"
+              value={statusFilter}
+              onValueChange={(value) => setStatusFilter(value as StatusFilter)}
+              aria-label="Show jobs by status"
+              style={{ flex: '1 1 auto', minWidth: 0 }}
+            >
+              {STATUS_FILTERS.map(({ value, label }) => (
+                <SegmentedControl.Item key={value} value={value}>
+                  {label}
+                </SegmentedControl.Item>
+              ))}
+            </SegmentedControl.Root>
+          ) : (
+            <span />
+          )}
+          <Tooltip content="Refresh">
+            <IconButton
+              variant="soft"
+              color="gray"
+              size="1"
+              aria-label="Refresh"
+              onClick={onRefresh}
+              loading={isRefreshing}
+            >
+              <ReloadIcon />
+            </IconButton>
+          </Tooltip>
         </Flex>
       )}
       {list()}
