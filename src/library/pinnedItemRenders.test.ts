@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import { PLACEHOLDER_RENDER, resolveTilesUrl } from './collectionRenderingConfig'
+import { FALLBACK_RENDER, resolveTilesUrl } from './collectionRenderingConfig'
 import { getPinnedItemId, refreshPinnedItems } from './pinnedItemRenders'
 import type { Item, StacRender } from '@/types'
+
+/** The render saved with pins made before a collection had renders. It had no assets. */
+const PLACEHOLDER_RENDER: StacRender = { id: 'default', title: 'Default visualization', assets: [] }
 
 const STALE_TILES_URL = 'https://titiler.example/stac/tiles/WebMercatorQuad/6/33/22@1x?id=default'
 
@@ -40,9 +43,9 @@ describe('refreshPinnedItems', () => {
     expect(item.tilesUrl).toBe('')
   })
 
-  test('keeps the placeholder, with no tiles, for a collection that still has no renders', () => {
+  test('gives the fallback render, with no tiles without a GeoTIFF, to a collection that still has no renders', () => {
     const [item] = refreshPinnedItems([pinned('not-configured', PLACEHOLDER_RENDER)])
-    expect(item.render).toEqual(PLACEHOLDER_RENDER)
+    expect(item.render).toEqual(FALLBACK_RENDER)
     expect(item.tilesUrl).toBe('')
   })
 
@@ -63,6 +66,42 @@ describe('refreshPinnedItems', () => {
     } as unknown as Item['collectionRef']
     const [item] = refreshPinnedItems([pinned('not-configured', own, { collectionRef })])
     expect(item.render?.id).toBe('own')
+  })
+
+  test("keeps a render from the item's own renders, for a collection with none", () => {
+    const ndvi = { title: 'NDVI', assets: ['ndvi'], colormap_name: 'rdylgn' }
+    const saved = { id: 'ndvi', ...ndvi }
+    const [item] = refreshPinnedItems([
+      pinned('col_job-1', saved, {
+        properties: { renders: { ndvi } },
+        assets: { ndvi: { href: 'https://example.com/ndvi.tif' } },
+      } as unknown as Partial<Item>),
+    ])
+    expect(item.render?.id).toBe('ndvi')
+    expect(item.pinId).toBe('col_job-1-item-ndvi')
+    expect(item.tilesUrl).toContain('colormap_name=rdylgn')
+  })
+
+  test("prefers the collection's render to an item render with the same id", () => {
+    const own = { id: 'own', title: 'Collection render', assets: ['visual'] }
+    const collectionRef = {
+      id: 'not-configured',
+      renders: { own },
+    } as unknown as Item['collectionRef']
+    const [item] = refreshPinnedItems([
+      pinned('not-configured', own, {
+        collectionRef,
+        properties: { renders: { own: { title: 'Item render', assets: ['other'] } } },
+      } as unknown as Partial<Item>),
+    ])
+    expect(item.render?.title).toBe('Collection render')
+  })
+
+  test('falls back when the saved render is in neither the collection nor the item', () => {
+    const [item] = refreshPinnedItems([
+      pinned('col_job-1', { id: 'gone', title: 'Gone', assets: ['x'] }),
+    ])
+    expect(item.render).toEqual(FALLBACK_RENDER)
   })
 
   test('keeps only the first of two pins that end up with the same render', () => {
