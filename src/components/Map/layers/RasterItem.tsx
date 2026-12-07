@@ -62,16 +62,27 @@ export const RasterItemLayer = ({
   // Don't render until token is ready for authenticated requests
   if (needsAuth && !isTokenReady) return null
 
-  // MapLibre rejects an explicit undefined zoom, so only pass zooms the render defines
+  // The render's zoom range is the zooms its tiles are made for. On the source, MapLibre asks
+  // for tiles only in that range and enlarges the top zoom's tiles past it. On the layer, the
+  // maxzoom would hide the layer from that zoom up. The layer's minzoom hides it below the range.
+  // MapLibre rejects an explicit undefined zoom, so only pass zooms the render defines.
   const minmaxZoom = resolveItemRender(item, item.render)?.minmax_zoom
-  const zoomRange = minmaxZoom ? { minzoom: minmaxZoom[0], maxzoom: minmaxZoom[1] } : {}
+  const sourceZoomRange = minmaxZoom ? { minzoom: minmaxZoom[0], maxzoom: minmaxZoom[1] } : {}
+  const layerZoomRange = minmaxZoom ? { minzoom: minmaxZoom[0] } : {}
 
   return (
-    <Source id={sourceId} type="raster" tileSize={256} tiles={[tilesUrl]} bounds={item.bbox}>
+    <Source
+      id={sourceId}
+      type="raster"
+      tileSize={256}
+      tiles={[tilesUrl]}
+      bounds={item.bbox}
+      {...sourceZoomRange}
+    >
       <Layer
         id={layerId}
         type="raster"
-        {...zoomRange}
+        {...layerZoomRange}
         paint={{
           'raster-opacity': item.mapRender?.opacity ?? 1,
         }}
