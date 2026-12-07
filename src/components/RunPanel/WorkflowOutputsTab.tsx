@@ -26,13 +26,15 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
 ]
 
 /**
- * Whether a row shows under the filter. As in the tab's badge, any job that has not succeeded or
- * failed counts as running: one just started that has no status yet, and one the jobs API reports
- * as queued ("accepted"), paused or dismissed.
+ * Whether a row shows under the filter. As in the tab's badge, a dismissed (cancelled) job counts
+ * as failed, and any other job that has not succeeded or failed counts as running: one just started
+ * that has no status yet, and one the jobs API reports as queued ("accepted").
  */
 const matchesStatus = ({ status }: JobRow, filter: StatusFilter) => {
   if (filter === 'all') return true
-  if (filter === 'running') return status !== 'successful' && status !== 'failed'
+  if (filter === 'failed') return status === 'failed' || status === 'dismissed'
+  if (filter === 'running')
+    return status !== 'successful' && status !== 'failed' && status !== 'dismissed'
   return status === filter
 }
 

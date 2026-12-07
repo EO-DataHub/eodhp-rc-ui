@@ -50,7 +50,7 @@ export const useRunPanelJobs = (wanted: boolean) => {
     refetchOnWindowFocus: false,
     refetchInterval: (current) =>
       current.state.status !== 'error' &&
-      shouldRefreshJobs(current.state.data?.jobs ?? [], startedIds)
+      shouldRefreshJobs(current.state.data?.jobs ?? [], visitJobs)
         ? JOB_REFRESH_MS
         : false,
   })

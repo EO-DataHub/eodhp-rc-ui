@@ -22,27 +22,47 @@ interface StartedJobCounts {
 const jobsById = (jobs: WorkflowJob[]) => new Map(jobs.map((job) => [job.id, job]))
 
 /**
- * Counts the jobs started in this visit by status. "Finished" means succeeded. A started job that
- * the jobs list does not show yet counts as running.
+ * How long a started job that the jobs list does not show counts as running. The list shows a new
+ * job within a refresh or two. A job missing for longer has fallen off the list's one page, for
+ * example after more than 100 jobs in a visit, and its status cannot be known.
+ */
+export const UNLISTED_JOB_GRACE_MS = 5 * 60_000
+
+/** A job started in this visit, as the counts need it. */
+export type StartedJobRef = Pick<VisitJob, 'jobId' | 'startedAt'>
+
+/**
+ * Counts the jobs started in this visit by status. "Finished" means succeeded; "failed" includes
+ * dismissed (cancelled) jobs. A started job that the jobs list does not show yet counts as running
+ * for `UNLISTED_JOB_GRACE_MS`, and after that is not counted.
  */
 export const countStartedJobs = (
   jobs: WorkflowJob[],
-  startedIds: readonly string[],
+  started: readonly StartedJobRef[],
+  now: number = Date.now(),
 ): StartedJobCounts => {
   const listed = jobsById(jobs)
   const counts: StartedJobCounts = { running: 0, finished: 0, failed: 0 }
-  for (const id of new Set(startedIds)) {
-    const status = listed.get(id)?.status ?? 'running'
-    if (status === 'successful') counts.finished += 1
-    else if (status === 'failed') counts.failed += 1
+  const seen = new Set<string>()
+  for (const { jobId, startedAt } of started) {
+    if (seen.has(jobId)) continue
+    seen.add(jobId)
+    const status = listed.get(jobId)?.status
+    if (status === undefined) {
+      if (now - new Date(startedAt).getTime() < UNLISTED_JOB_GRACE_MS) counts.running += 1
+    } else if (status === 'successful') counts.finished += 1
+    else if (status === 'failed' || status === 'dismissed') counts.failed += 1
     else counts.running += 1
   }
   return counts
 }
 
 /** Whether to read the jobs list again: while any job started in this visit is still running. */
-export const shouldRefreshJobs = (jobs: WorkflowJob[], startedIds: readonly string[]) =>
-  countStartedJobs(jobs, startedIds).running > 0
+export const shouldRefreshJobs = (
+  jobs: WorkflowJob[],
+  started: readonly StartedJobRef[],
+  now: number = Date.now(),
+) => countStartedJobs(jobs, started, now).running > 0
 
 /**
  * The badge text for the jobs of this visit, for example "1 running, 1 finished, 1 failed", or

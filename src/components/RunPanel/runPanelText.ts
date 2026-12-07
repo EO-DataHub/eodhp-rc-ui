@@ -43,10 +43,7 @@ export const runPanelBadgeText = ({
   const lastRun = visitJobs.at(-1)
   // After a run of the chosen workflow, or with jobs still running once the process is cleared
   if (lastRun && (!process || process.id === lastRun.workflowId)) {
-    const counts = countStartedJobs(
-      jobs,
-      visitJobs.map((job) => job.jobId),
-    )
+    const counts = countStartedJobs(jobs, visitJobs)
     if (process !== undefined || counts.running > 0) {
       return `${process?.properties.title ?? lastRun.workflowTitle} · ${startedJobCountsText(counts)}`
     }
