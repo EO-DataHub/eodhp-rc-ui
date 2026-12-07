@@ -249,4 +249,13 @@ describe('dataFinderStore shown workflow outputs', () => {
     expect(context().shownOutputs).toEqual([])
     expect(context().tileErrors).toEqual({})
   })
+
+  it('ignores a tile error that arrives after its output left the map', () => {
+    dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a')] })
+    const { pinId } = context().pinnedItems[0]
+    dataFinderStore.send({ type: 'unpinOutputs', keys: ['job-1/a'] })
+    dataFinderStore.send({ type: 'setTileError', key: pinId!, message: 'Broken' })
+    dataFinderStore.send({ type: 'setTileError', key: 'run-output:job-2/b', message: 'Broken' })
+    expect(context().tileErrors).toEqual({})
+  })
 })

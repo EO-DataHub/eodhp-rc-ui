@@ -36,13 +36,18 @@ const matchesStatus = ({ status }: JobRow, filter: StatusFilter) => {
   return status === filter
 }
 
-/** The input item IDs to show for a row: from this visit, from the outputs, or remembered. */
-const useRowInputs = (row: JobRow, sourceItemIds: string[]) => {
+/**
+ * The input item IDs to show for a row: from this visit, from the outputs, or remembered. The
+ * outputs' IDs are remembered only once every output has loaded, so a partial list never replaces
+ * a full one.
+ */
+const useRowInputs = (row: JobRow, sourceItemIds: string[], outputsComplete: boolean) => {
   const known = row.itemId ? [row.itemId] : sourceItemIds
   const knownKey = known.join('\n')
+  const canRemember = !!row.itemId || outputsComplete
   useEffect(() => {
-    rememberJobInputs(row.id, knownKey ? knownKey.split('\n') : [])
-  }, [row.id, knownKey])
+    if (canRemember) rememberJobInputs(row.id, knownKey ? knownKey.split('\n') : [])
+  }, [row.id, knownKey, canRemember])
   const remembered = useMemo(() => getRememberedJobInputs(row.id), [row.id])
   return known.length > 0 ? known : remembered
 }
@@ -53,7 +58,9 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
   // behind the rest of the list
   const { ref, hasBeenVisible } = useHasBeenVisible<HTMLLIElement>()
   const outputs = useJobOutputs(job, { enabled: hasBeenVisible })
-  const inputText = jobInputText(useRowInputs(row, outputs.sourceItemIds))
+  const inputText = jobInputText(
+    useRowInputs(row, outputs.sourceItemIds, !outputs.isLoading && !outputs.error),
+  )
   const footprint = footprintItem(`job-${row.id}`, outputs.mapItems)
   // Whether the pointer is over the row, and whether the row put the outline on the map
   const isPointerOver = useRef(false)

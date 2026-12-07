@@ -445,6 +445,13 @@ const dataFinderStore = createStore({
     /** `key` is a pin id, or runOutputTileErrorKey for a shown output */
     setTileError: (context, event: { key: string; message: string }) => {
       if (context.tileErrors[event.key] === event.message) return context
+      // A tile error is read after the tile fails, so its item may be unpinned or hidden by then
+      const isOnMap =
+        context.pinnedItems.some((item) => item.pinId === event.key) ||
+        context.shownOutputs.some(
+          (output) => runOutputTileErrorKey(output.runOutputKey ?? '') === event.key,
+        )
+      if (!isOnMap) return context
       return {
         ...context,
         tileErrors: { ...context.tileErrors, [event.key]: event.message },

@@ -1864,6 +1864,26 @@ describe('Job view in the panel', () => {
     expect(getRememberedJobInputs('old-2')).toEqual(['S2B_FROM_OUTPUT'])
   })
 
+  it("keeps a job's remembered inputs while only some of its outputs have loaded", async () => {
+    rememberJobInputs('old-1', ['S2B_IN_1', 'S2B_IN_2'])
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([viewedJob('old-1', 'successful')]),
+    )
+    vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1', 'S2A_OUT_2']))
+    // The first output loads; the second never arrives
+    vi.mocked(fetchItemByUrl).mockImplementation((args: { itemUrl?: string }) =>
+      args.itemUrl?.endsWith('S2A_OUT_1') ? fetchOutputOf('S2B_IN_1')(args) : new Promise(vi.fn()),
+    )
+    const user = userEvent.setup()
+    const panel = await openOutputs(user)
+
+    // The remembered inputs show first, then the one read from the loaded output
+    expect(await within(panel).findByText(/S2B_IN_1 and 1 more/)).toBeInTheDocument()
+    await waitFor(() => expect(jobRow(panel, 'ndvi')).not.toHaveTextContent('1 more'))
+    expect(jobRow(panel, 'ndvi')).toHaveTextContent('S2B_IN_1')
+    expect(getRememberedJobInputs('old-1')).toEqual(['S2B_IN_1', 'S2B_IN_2'])
+  })
+
   it('reads the results of a job only once its row scrolls into view', async () => {
     const observed = new Map<Element, IntersectionObserverCallback>()
     class FakeIntersectionObserver {
