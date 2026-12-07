@@ -8,16 +8,16 @@ import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { isPinSetNotebook } from '@/services/notebookVariableResolvers'
 
 /**
- * The Data Finder at the process's first dataset with the process chosen, or the dataset list.
- * A process with several datasets opens the Data Finder's dataset list so the user can pick one.
+ * The Data Finder with the process chosen, at the process's dataset. A process with several
+ * datasets, or one that names none and so runs on any, opens the dataset list so the user can
+ * pick one.
  */
 const finderUrlFor = (process: ProcessDetail) => {
   const collections = process.properties.applicableCollections ?? []
-  if (collections.length === 0) return '/'
-
   const params = new URLSearchParams({ process: process.id })
-  if (collections.length > 1) params.set('pickDataset', '1')
-  return `/finder/${collections[0]}?${params.toString()}`
+  if (collections.length !== 1) params.set('pickDataset', '1')
+  const path = collections.length > 0 ? `/finder/${collections[0]}` : '/finder'
+  return `${path}?${params.toString()}`
 }
 
 export const ProcessDetailPage: React.FC = () => {
@@ -92,7 +92,6 @@ export const ProcessDetailPage: React.FC = () => {
     )
   }
 
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- logical OR required
   if (error || !data) {
     return (
       <Container align="center" maxWidth="1640px">

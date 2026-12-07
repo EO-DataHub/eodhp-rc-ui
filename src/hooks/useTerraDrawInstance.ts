@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TerraDraw } from 'terra-draw'
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter'
-import maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import { createTerraDrawModes } from '@/lib/terradraw/constants/terraDrawConfig'
 import { moveTerraDrawLayersToTop } from '@/lib/terradraw/helpers/layerManagement'
 import { restoreAoiFromStorage } from '@/lib/terradraw/helpers/persistence'

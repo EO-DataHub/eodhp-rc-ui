@@ -1,4 +1,4 @@
-import maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 
 /**
  * Move TerraDraw layers to the top of the layer stack

@@ -12,6 +12,7 @@ import { createTileErrorTracker } from '@/library/tileErrors'
 
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { loadMaplibre } from '@/library/maplibreLib'
 
 import PinnedItemsLayer from './layers/PinnedItems'
 import RunOutputsLayer from './layers/RunOutputs'
@@ -303,6 +304,7 @@ export const Map = () => {
   return (
     <>
       <Maplibre
+        mapLib={loadMaplibre()}
         initialViewState={viewState}
         mapStyle={MAP_STYLE}
         ref={mapRef}

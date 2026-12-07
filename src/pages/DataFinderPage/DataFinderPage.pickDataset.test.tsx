@@ -62,7 +62,11 @@ vi.mock('@/hooks/useCollectionFromPath', () => {
       },
     ]),
   )
-  return { useCollectionFromPath: (collectionPath: string) => results.get(collectionPath) }
+  // With no dataset in the path the hook only waits, as the real one does
+  const noPath = { status: 'loading', collectionQueries: loaded, userCollectionQuery: loaded }
+  return {
+    useCollectionFromPath: (collectionPath: string) => results.get(collectionPath) ?? noPath,
+  }
 })
 
 const LocationProbe = () => {
@@ -143,6 +147,21 @@ describe('DataFinderPage pickDataset parameter', () => {
     await waitFor(() => expect(searchParams().has('pickDataset')).toBe(false))
     expect(searchParams().get('process')).toBe('change-detection')
     expect(screen.getByTestId('location')).toHaveTextContent('/finder/landsat_c2l2')
+  })
+
+  it('opens the dataset list with the process chosen when the URL names no dataset', async () => {
+    renderFinder('/finder?process=footprint&pickDataset=1')
+
+    await waitFor(() => {
+      expect(chosenProcess()?.id).toBe('footprint')
+      expect(datasetList()).toBeInTheDocument()
+      // The process runs on any dataset, so none is left out
+      expect(screen.getByText('Landsat C2 L2')).toBeInTheDocument()
+      expect(screen.getByText('Sentinel-2 ARD')).toBeInTheDocument()
+      expect(screen.getByText('MODIS land surface temperature')).toBeInTheDocument()
+    })
+    await waitFor(() => expect(searchParams().has('pickDataset')).toBe(false))
+    expect(searchParams().get('process')).toBe('footprint')
   })
 
   it('does not open the dataset list when the URL has no pickDataset', async () => {

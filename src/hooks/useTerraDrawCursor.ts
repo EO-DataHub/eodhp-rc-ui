@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { TerraDraw } from 'terra-draw'
-import maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import { calculateAoiArea } from '@/library/geoUtils'
 
 interface UseTerraDrawCursorOptions {

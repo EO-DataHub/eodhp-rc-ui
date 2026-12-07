@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef } from 'react'
 import type { Item } from '@/types'
 import { Box, Flex, Text } from '@radix-ui/themes'
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
+import { loadMaplibre } from '@/library/maplibreLib'
 import { AssetTable } from './AssetTable'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import DefaultItemLayer from '@/components/Map/layers/DefaultItemLayer'
@@ -65,6 +66,7 @@ export const AssetSection: React.FC<AssetSectionProps> = ({ item, isLoading, has
     <Flex direction="column" gap="6">
       <Box height="300px">
         <Maplibre
+          mapLib={loadMaplibre()}
           initialViewState={DEFAULT_MAP_VIEW}
           mapStyle={MAP_STYLE}
           ref={mapRef}

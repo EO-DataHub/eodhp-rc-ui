@@ -182,7 +182,7 @@ export const viewedJob = (
     created: started,
     started,
     finished:
-      status === 'running'
+      status === 'running' || status === 'accepted'
         ? null
         : new Date(new Date(started).getTime() + minutes * 60_000).toISOString(),
     links:

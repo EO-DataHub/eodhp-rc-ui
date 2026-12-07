@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { TerraDraw } from 'terra-draw'
-import maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import { booleanPointInPolygon } from '@turf/turf'
 import { useSelector } from '@xstate/store/react'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
