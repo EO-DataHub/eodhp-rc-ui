@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
-import { fetchItems, fetchUserItems } from '@/services/itemService'
+import { fetchItem, fetchItems, fetchUserItems, ItemNotFoundError } from '@/services/itemService'
 import { Item } from '@/types'
 import { useSelector } from '@xstate/store/react'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
@@ -21,21 +21,35 @@ export const useItemsQuery = () => {
   const queryFilter = useSelector(dataFinderStore, (state) => state.context.queryFilter)
   const aoi = useSelector(dataFinderStore, (state) => state.context.aoi)
   const page = useSelector(dataFinderStore, (state) => state.context.page)
+  const itemIdSearch = useSelector(dataFinderStore, (state) => state.context.itemIdSearch)
+  const isItemIdSearch = !!itemIdSearch
 
   // Determine if this is a job collection that needs authenticated fetching
   const isJobCollection = collection?.isJobCollection ?? false
   // Extract workspace from collection for job collections
   const collectionWorkspace = isJobCollection ? extractWorkspaceFromCollection(collection!) : null
 
-  const queryKey = JSON.stringify({
-    queryFilter,
-    aoi: aoi?.geometry,
-    mapBounds,
-    collectionId: collection?.id,
-    isUserCollection,
-    isJobCollection,
-    collectionWorkspace,
-  })
+  // An ID search looks the item up directly, so the map view, AOI and filters don't apply:
+  // leaving them out of the key stops panning the map (or zooming to the result) from refetching.
+  const queryKey = JSON.stringify(
+    isItemIdSearch
+      ? {
+          itemIdSearch,
+          collectionId: collection?.id,
+          isUserCollection,
+          isJobCollection,
+          collectionWorkspace,
+        }
+      : {
+          queryFilter,
+          aoi: aoi?.geometry,
+          mapBounds,
+          collectionId: collection?.id,
+          isUserCollection,
+          isJobCollection,
+          collectionWorkspace,
+        },
+  )
 
   // Fetch workspace tokens for user collections (using currentWorkspace)
   const { data: workspaceTokensData } = useWorkspaceToken(
@@ -53,7 +67,33 @@ export const useItemsQuery = () => {
     !!isJobCollection && isAuthenticated,
   )
 
+  const fetchItemById = async (itemId: string): Promise<Item[]> => {
+    const collectionUrl = collection?.links.find((l) => l.rel === 'self')?.href
+    if (!collectionUrl) {
+      throw new Error('Collection has no self link')
+    }
+
+    let workspaceToken: string | undefined
+    if (isJobCollection) {
+      workspaceToken = jobWorkspaceTokensData?.access
+    } else if (isUserCollection) {
+      workspaceToken = workspaceTokensData?.access
+    }
+
+    try {
+      return [await fetchItem({ collectionUrl, itemId, workspaceToken })]
+    } catch (error) {
+      // A missing item is an empty result, not an error
+      if (error instanceof ItemNotFoundError) return []
+      throw error
+    }
+  }
+
   const fetchFunction = () => {
+    if (itemIdSearch) {
+      return fetchItemById(itemIdSearch)
+    }
+
     // Job collections use authenticated fetching like user collections
     if (isJobCollection && collection && jobWorkspaceTokensData?.access) {
       return fetchUserItems(
@@ -98,7 +138,7 @@ export const useItemsQuery = () => {
     refetchOnMount: false,
     enabled:
       !!collection &&
-      (!!queryFilter || !!aoi || !!mapBounds) &&
+      (isItemIdSearch || !!queryFilter || !!aoi || !!mapBounds) &&
       // For job collections, wait for workspace tokens
       (!isJobCollection || !!jobWorkspaceTokensData) &&
       // For user collections, wait for workspace tokens
@@ -119,6 +159,8 @@ export const useItemsQuery = () => {
     allItems,
     error,
     hasPages: !error && pageCount > 1,
+    isItemIdSearch,
+    itemIdSearch,
     isFetched,
     isFetching,
     page,

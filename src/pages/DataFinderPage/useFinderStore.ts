@@ -53,6 +53,8 @@ interface AppContext {
   mapBounds?: MapBounds
   initialBounds?: MapBounds
   queryFilter?: object
+  /** When set, the Items tab shows only the item with this exact ID in the current collection. */
+  itemIdSearch?: string
   page: number
   pinnedItems: Item[]
   hoveredItem?: Item
@@ -80,6 +82,7 @@ const dataFinderStore = createStore({
     mapBounds: undefined,
     initialBounds: undefined,
     queryFilter: undefined,
+    itemIdSearch: undefined,
     page: 0,
     pinnedItems: [],
     hoveredItem: undefined,
@@ -215,6 +218,21 @@ const dataFinderStore = createStore({
       return {
         ...context,
         queryFilter: event.queryFilter,
+      }
+    },
+    setItemIdSearch: (context, event: { itemId: string }) => {
+      const itemId = event.itemId.trim()
+      return {
+        ...context,
+        itemIdSearch: itemId || undefined,
+        page: 0,
+      }
+    },
+    clearItemIdSearch: (context) => {
+      return {
+        ...context,
+        itemIdSearch: undefined,
+        page: 0,
       }
     },
     mapLoad: (context, event: { mapInstance: MapInstance | undefined }) => {
@@ -506,6 +524,8 @@ const dataFinderStore = createStore({
         // Close info panel and clear infoPanelItem when switching collections
         secondaryPanel: undefined,
         infoPanelItem: undefined,
+        // An item ID only makes sense within the collection it was searched in
+        itemIdSearch: undefined,
       }
     },
     setCollectionRender: (_, event: { collectionRender: StacRender | undefined }) => ({

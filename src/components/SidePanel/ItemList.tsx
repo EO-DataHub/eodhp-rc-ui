@@ -7,6 +7,8 @@ interface ItemListProps<T> {
   items: T[]
   cardType: ItemCardType
   error?: boolean
+  /** Replaces the default message shown when there are no items */
+  emptyMessage?: string
   renderItem: (item: T, index: number) => ReactNode
 }
 
@@ -21,13 +23,13 @@ const messages = {
   },
 }
 
-const ItemList = <T,>({ items, cardType, error, renderItem }: ItemListProps<T>) => {
+const ItemList = <T,>({ items, cardType, error, emptyMessage, renderItem }: ItemListProps<T>) => {
   return (
     <div className={styles.listContainer}>
       {error ? (
         <Callout type="error" message={messages[cardType].error} />
       ) : items.length === 0 ? (
-        <Callout type="info" message={messages[cardType].empty} />
+        <Callout type="info" message={emptyMessage ?? messages[cardType].empty} />
       ) : (
         <ul>{items.map(renderItem)}</ul>
       )}
