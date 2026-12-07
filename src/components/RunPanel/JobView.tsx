@@ -10,10 +10,12 @@ import type { JobRow } from '@/library/runPanelJobs'
 import { itemAssets, runTimeText } from '@/library/jobOutputs'
 import styles from './RunPanel.module.scss'
 
-const STATUS_COLORS: Record<WorkflowJob['status'], 'blue' | 'green' | 'red'> = {
+const STATUS_COLORS: Record<WorkflowJob['status'], 'blue' | 'green' | 'red' | 'gray'> = {
+  accepted: 'gray',
   running: 'blue',
   successful: 'green',
   failed: 'red',
+  dismissed: 'gray',
 }
 
 export const JobStatus = ({ status }: { status?: WorkflowJob['status'] }) =>
@@ -57,7 +59,15 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
   })
 
   const outputs = () => {
-    if (!job || job.status === 'running') {
+    if (job?.status === 'dismissed') {
+      return (
+        <Text size="2" color="gray">
+          The job was cancelled.
+        </Text>
+      )
+    }
+    // Queued (accepted) or running
+    if (!job || (job.status !== 'successful' && job.status !== 'failed')) {
       return (
         <Text size="2" color="gray">
           Outputs appear here when the job finishes.

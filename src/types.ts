@@ -351,7 +351,8 @@ export interface WorkflowJob {
   started: string
   finished: string | null
   updated: string
-  status: 'successful' | 'failed' | 'running'
+  // OGC API Processes job statuses: accepted is queued, dismissed is cancelled
+  status: 'accepted' | 'running' | 'successful' | 'failed' | 'dismissed'
   message: string
   links: JobLink[]
 }
@@ -371,7 +372,7 @@ export interface WorkflowJobFilterState {
 export interface WorkflowJobDisplayData {
   id: string
   processID: string
-  status: 'successful' | 'failed' | 'running'
+  status: WorkflowJob['status']
   createdDate: Date
   finishedDate: Date | null
   createdFormatted: string
