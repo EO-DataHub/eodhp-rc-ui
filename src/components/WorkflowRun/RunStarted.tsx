@@ -50,7 +50,7 @@ export const RunStarted: React.FC<RunStartedProps> = ({ run, actions }) => {
                 </Callout.Text>
                 <ul className={styles.failedList}>
                   {failedJobs.map(({ item: failedItem, error }) => (
-                    <li key={failedItem.id}>
+                    <li key={`${failedItem.collection}/${failedItem.id}`}>
                       <Text size="2">
                         <strong>{failedItem.id}</strong>: {error}
                       </Text>
