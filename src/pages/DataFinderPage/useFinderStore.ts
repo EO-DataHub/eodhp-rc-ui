@@ -513,11 +513,13 @@ const dataFinderStore = createStore({
       })),
     /**
      * Pins workflow outputs. A shown output moves to the pins with its render and map state;
-     * others are pinned as given. Outputs already pinned are left as they are.
+     * others are pinned as given. Outputs already pinned are left as they are. An output pinned
+     * from the finder, in the same render, becomes this output's pin, so the run panel finds it.
      */
     pinOutputs: (context, event: { items: Item[] }): typeof context => {
       const pinnedKeys = new Set(context.pinnedItems.map((item) => item.runOutputKey))
       const pinnedIds = new Set(context.pinnedItems.map((item) => item.pinId))
+      const adopted = new Map<string, string>()
       const moved: Item[] = []
       const pins: Item[] = []
       for (const item of event.items) {
@@ -527,16 +529,27 @@ const dataFinderStore = createStore({
         )
         const source = shown ?? item
         const pinId = getPinnedItemId(source, source.render!)
-        if (pinnedIds.has(pinId)) continue
+        if (pinnedIds.has(pinId)) {
+          const finderPin = context.pinnedItems.find(
+            (pin) => pin.pinId === pinId && !pin.runOutputKey,
+          )
+          if (!finderPin || adopted.has(pinId)) continue
+          adopted.set(pinId, item.runOutputKey)
+        } else {
+          pins.push({ ...source, pinId })
+          pinnedIds.add(pinId)
+        }
         if (shown) moved.push(shown)
         pinnedKeys.add(item.runOutputKey)
-        pinnedIds.add(pinId)
-        pins.push({ ...source, pinId })
       }
-      if (pins.length === 0) return context
+      if (pins.length === 0 && adopted.size === 0) return context
+      const withAdopted = context.pinnedItems.map((pin) => {
+        const runOutputKey = pin.pinId && !pin.runOutputKey ? adopted.get(pin.pinId) : undefined
+        return runOutputKey ? { ...pin, runOutputKey } : pin
+      })
       return {
         ...context,
-        pinnedItems: [...context.pinnedItems, ...pins],
+        pinnedItems: [...withAdopted, ...pins],
         shownOutputs: context.shownOutputs.filter((output) => !moved.includes(output)),
         tileErrors: withoutOutputTileErrors(context.tileErrors, moved),
       }

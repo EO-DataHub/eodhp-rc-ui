@@ -232,6 +232,30 @@ describe('dataFinderStore shown workflow outputs', () => {
     })
   })
 
+  it("takes over the finder's pin of the same output in the same render", () => {
+    const shownOutput = output('job-1/a')
+    const finderItem = { ...shownOutput, runOutputKey: undefined }
+    dataFinderStore.send({
+      type: 'addPinnedItem',
+      item: finderItem,
+      collectionRender: shownOutput.render!,
+      isLicenseProprietary: false,
+      isUserCollection: false,
+      collectionName: 'NDVI results',
+    })
+    const finderPinId = context().pinnedItems[0].pinId
+    dataFinderStore.send({ type: 'showOutputs', items: [shownOutput] })
+
+    dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a')] })
+
+    expect(context().shownOutputs).toEqual([])
+    expect(context().pinnedItems).toHaveLength(1)
+    expect(context().pinnedItems[0]).toMatchObject({ pinId: finderPinId, runOutputKey: 'job-1/a' })
+
+    dataFinderStore.send({ type: 'unpinOutputs', keys: ['job-1/a'] })
+    expect(context().pinnedItems).toEqual([])
+  })
+
   it('unpins outputs by key', () => {
     dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a'), output('job-2/b')] })
     dataFinderStore.send({ type: 'unpinOutputs', keys: ['job-1/a'] })

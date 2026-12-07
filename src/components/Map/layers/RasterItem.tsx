@@ -69,9 +69,13 @@ export const RasterItemLayer = ({
   const minmaxZoom = resolveItemRender(item, item.render)?.minmax_zoom
   const sourceZoomRange = minmaxZoom ? { minzoom: minmaxZoom[0], maxzoom: minmaxZoom[1] } : {}
   const layerZoomRange = minmaxZoom ? { minzoom: minmaxZoom[0] } : {}
+  // React-map-gl updates a mounted source's tiles but not its zooms, and when the zooms change
+  // with the tiles it updates neither. So a new zoom range makes a new source.
+  const sourceKey = minmaxZoom ? minmaxZoom.join('-') : 'all-zooms'
 
   return (
     <Source
+      key={sourceKey}
       id={sourceId}
       type="raster"
       tileSize={256}

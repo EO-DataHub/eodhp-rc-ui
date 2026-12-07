@@ -5,14 +5,23 @@ import type { Item } from '@/types'
 import { RasterItemLayer } from './RasterItem'
 
 // The map library's Source and Layer, as elements whose props the test can read
-vi.mock('react-map-gl/maplibre', () => ({
-  Source: ({ children, ...props }: { children?: React.ReactNode }) => (
-    <div data-testid="source" data-props={JSON.stringify(props)}>
-      {children}
-    </div>
-  ),
-  Layer: (props: object) => <div data-testid="layer" data-props={JSON.stringify(props)} />,
-}))
+const sourceMounts = vi.hoisted(() => ({ count: 0 }))
+vi.mock('react-map-gl/maplibre', async () => {
+  const { useEffect } = await import('react')
+  return {
+    Source: ({ children, ...props }: { children?: React.ReactNode }) => {
+      useEffect(() => {
+        sourceMounts.count++
+      }, [])
+      return (
+        <div data-testid="source" data-props={JSON.stringify(props)}>
+          {children}
+        </div>
+      )
+    },
+    Layer: (props: object) => <div data-testid="layer" data-props={JSON.stringify(props)} />,
+  }
+})
 vi.mock('@/hooks/useAuthenticatedTileUrls', () => ({
   useAuthenticatedTileUrls: () => ({ registerUrl: vi.fn(), unregisterUrl: vi.fn() }),
 }))
@@ -53,5 +62,26 @@ describe('Raster item zoom range', () => {
     expect(propsOf(getByTestId('source'))).not.toHaveProperty('minzoom')
     expect(propsOf(getByTestId('source'))).not.toHaveProperty('maxzoom')
     expect(propsOf(getByTestId('layer'))).not.toHaveProperty('minzoom')
+  })
+
+  // React-map-gl does not update a mounted source's zooms, and with them changed it also
+  // leaves the old tiles
+  it('makes a new source when the zoom range changes, and keeps it when it does not', () => {
+    sourceMounts.count = 0
+    const { rerender } = render(<RasterItemLayer item={item([8, 14])} />)
+    expect(sourceMounts.count).toBe(1)
+
+    rerender(
+      <RasterItemLayer
+        item={{ ...item([8, 14]), tilesUrl: 'https://tiler.example/b/{z}/{x}/{y}' }}
+      />,
+    )
+    expect(sourceMounts.count).toBe(1)
+
+    rerender(<RasterItemLayer item={item([5, 12])} />)
+    expect(sourceMounts.count).toBe(2)
+
+    rerender(<RasterItemLayer item={item()} />)
+    expect(sourceMounts.count).toBe(3)
   })
 })

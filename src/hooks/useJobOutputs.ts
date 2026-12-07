@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import type { WorkflowJob } from '@/types'
+import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useWorkflowJobDetails } from '@/hooks/useWorkflowJobDetails'
 import { getSourceItemId } from '@/library/workflowOutputPin'
 
@@ -19,6 +21,7 @@ const NO_WORKSPACE_TOKEN = new Error(
  * jobs, without a job, or while not `enabled`, nothing is read.
  */
 export const useJobOutputs = (job: WorkflowJob | undefined, { enabled = true } = {}) => {
+  const { isAuthenticating } = useContext(AuthenticationContext)
   const isReadable = enabled && job?.status === 'successful'
   const details = useWorkflowJobDetails({
     job: isReadable ? job : null,
@@ -27,9 +30,11 @@ export const useJobOutputs = (job: WorkflowJob | undefined, { enabled = true } =
   const needsResults =
     isReadable && !!details.resultsLink && !details.resultsBlockedByWorkspaceContext
   // For example when the token reply has no access token, or the user has no ID, so the results
-  // can never be read
+  // can never be read. Not while signing in: the token query waits for the user's ID, which
+  // arrives after the sign-in token.
   const hasNoToken =
     needsResults &&
+    !isAuthenticating &&
     !details.isLoadingWorkspaceToken &&
     !details.workspaceTokenError &&
     !details.hasWorkspaceToken
