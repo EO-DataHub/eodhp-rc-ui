@@ -7,13 +7,14 @@ import area from '@turf/area'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useAuthenticatedTileUrls } from '@/hooks/useAuthenticatedTileUrls'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
-import { pinIdFromSourceId } from '@/library/pinnedLayerOrder'
+import { tileErrorKeyFromSourceId } from '@/library/pinnedLayerOrder'
 import { createTileErrorTracker } from '@/library/tileErrors'
 
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import PinnedItemsLayer from './layers/PinnedItems'
+import RunOutputsLayer from './layers/RunOutputs'
 import QueryItemsLayer from './layers/QueryItems'
 import HoveredItemLayer from './layers/HoveredItem'
 import { RestoreAOIDialog } from './RestoreAOIDialog'
@@ -98,28 +99,31 @@ export const Map = () => {
     dataFinderStore.send({ type: 'clearInitialBounds' })
   }, [mapInstance, initialBounds])
 
-  // Record tile errors against the pinned item whose source failed, unless its layer is drawing
+  // Record tile errors against the pinned item or shown output whose source failed, unless its
+  // layer is drawing
   useEffect(() => {
     if (!mapInstance) return
     const tracker = createTileErrorTracker({
       report: (sourceId, message) => {
-        const pinId = pinIdFromSourceId(sourceId)
-        if (pinId) dataFinderStore.send({ type: 'setTileError', pinId, message })
+        const key = tileErrorKeyFromSourceId(sourceId)
+        if (key) dataFinderStore.send({ type: 'setTileError', key, message })
       },
       clear: (sourceId) => {
-        const pinId = pinIdFromSourceId(sourceId)
-        if (pinId) dataFinderStore.send({ type: 'clearTileError', pinId })
+        const key = tileErrorKeyFromSourceId(sourceId)
+        if (key) dataFinderStore.send({ type: 'clearTileError', key })
       },
     })
     const onError = (event: { error: unknown; sourceId?: string }) => {
-      if (pinIdFromSourceId(event.sourceId)) void tracker.tileFailed(event.sourceId!, event.error)
+      if (tileErrorKeyFromSourceId(event.sourceId)) {
+        void tracker.tileFailed(event.sourceId!, event.error)
+      }
     }
     const onSourceData = (event: {
       sourceId?: string
       sourceDataType?: string
       tile?: unknown
     }) => {
-      if (!pinIdFromSourceId(event.sourceId)) return
+      if (!tileErrorKeyFromSourceId(event.sourceId)) return
       if (event.sourceDataType === 'metadata') tracker.sourceAdded(event.sourceId!)
       else if (event.tile) tracker.tileLoaded(event.sourceId!)
     }
@@ -324,6 +328,7 @@ export const Map = () => {
           onAreaChange={setRealTimeArea}
           onDrawingComplete={handleDrawingComplete}
         />
+        <RunOutputsLayer />
         <PinnedItemsLayer />
         <QueryItemsLayer queryItems={pageItems} />
         <HoveredItemLayer />

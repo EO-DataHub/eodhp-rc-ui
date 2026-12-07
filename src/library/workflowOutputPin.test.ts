@@ -18,6 +18,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
     collection: 'col-ndvi',
     properties: {},
     assets: { ndvi: { href: 'https://x/ndvi.tif', type: 'image/tiff; application=geotiff' } },
+    links: [],
     ...overrides,
   } as Item
 }
@@ -120,6 +121,24 @@ describe('workflowOutputPin options', () => {
       },
     )
     expect(pin.event.collectionRender.id).toBe('ndvi')
+  })
+
+  it('gives the map item and the pinned item the job key, the render and the name', () => {
+    const pin = workflowOutputPin(
+      makeItem(),
+      { id: 'col-ndvi', renders: { ndvi } },
+      { jobId: 'job-1', name: 'NDVI · S2A_1' },
+    )
+    expect(pin.mapItem).toMatchObject({
+      id: 'output-1',
+      runOutputKey: 'job-1/output-1',
+      render: { id: 'ndvi' },
+      collectionName: 'NDVI · S2A_1',
+      mapRender: { visible: true, opacity: 1 },
+    })
+    expect(pin.mapItem.collectionRef?.isJobCollection).toBe(true)
+    expect(pin.mapItem.tilesUrl).toBeTruthy()
+    expect(pin.event.item.runOutputKey).toBe('job-1/output-1')
   })
 
   it('uses the name given', () => {

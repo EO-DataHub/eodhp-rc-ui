@@ -175,6 +175,11 @@ export interface Item {
   isLicenseProprietary?: boolean
   collectionName?: string
   collectionRef?: Collection
+  /**
+   * "{job id}/{item id}" for a workflow output put on the map from the run panel. It stays the same
+   * whatever the render, so the run panel can find its outputs among the shown and pinned items.
+   */
+  runOutputKey?: string
 }
 
 export interface DownloadableAsset {

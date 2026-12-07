@@ -1,5 +1,5 @@
-import { useContext, useMemo, useState } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
 import { fetchJobResults, fetchJobLog } from '@/services/workflowJobService'
@@ -112,6 +112,25 @@ export const useWorkflowJobDetails = ({
     })),
   })
 
+  // The reads are not keyed by the token, so when a new token arrives, read again those that
+  // failed, for example with an expired token
+  const queryClient = useQueryClient()
+  const access = workspaceTokens?.access
+  const previousAccess = useRef(access)
+  const jobId = job?.id
+  useEffect(() => {
+    const hadToken = !!previousAccess.current
+    if (previousAccess.current === access) return
+    previousAccess.current = access
+    if (!hadToken || !access || !jobId) return
+    void queryClient.refetchQueries({
+      predicate: (query) =>
+        query.state.status === 'error' &&
+        ['WorkflowJobResults', 'WorkflowJobResultItem'].includes(query.queryKey[0] as string) &&
+        query.queryKey[1] === jobId,
+    })
+  }, [access, jobId, queryClient])
+
   const resultItem = itemQueries[0]?.data
   const isLoadingItem = itemQueries[0]?.isLoading ?? false
   const itemError = itemQueries[0]?.error ?? null
@@ -188,6 +207,7 @@ export const useWorkflowJobDetails = ({
   return {
     isLoadingWorkspaceToken,
     workspaceTokenError,
+    hasWorkspaceToken: !!workspaceTokens?.access,
     // results
     resultsLink,
     resultsData,

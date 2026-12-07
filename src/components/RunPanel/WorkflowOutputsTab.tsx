@@ -55,16 +55,26 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
   const outputs = useJobOutputs(job, { enabled: hasBeenVisible })
   const inputText = jobInputText(useRowInputs(row, outputs.sourceItemIds))
   const footprint = footprintItem(`job-${row.id}`, outputs.mapItems)
-  const isHovered = useRef(false)
+  // Whether the pointer is over the row, and whether the row put the outline on the map
+  const isPointerOver = useRef(false)
+  const isOutlined = useRef(false)
 
-  const hover = (item: Item | undefined) => {
-    isHovered.current = !!item
+  const outline = (item: Item | undefined) => {
+    if (!item && !isOutlined.current) return
+    isOutlined.current = !!item
     dataFinderStore.send({ type: 'hoveredItemChange', item })
   }
+  const latestFootprint = useRef(footprint)
+  latestFootprint.current = footprint
+  // Outline footprints that load while the pointer is already over the row
+  const hasFootprint = !!footprint
+  useEffect(() => {
+    if (hasFootprint && isPointerOver.current) outline(latestFootprint.current)
+  }, [hasFootprint])
   // Clear the outline if the row goes, for example when the job is opened
   useEffect(
     () => () => {
-      if (isHovered.current) dataFinderStore.send({ type: 'hoveredItemChange', item: undefined })
+      if (isOutlined.current) dataFinderStore.send({ type: 'hoveredItemChange', item: undefined })
     },
     [],
   )
@@ -73,8 +83,14 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
     <li
       ref={ref}
       className={styles.jobRow}
-      onMouseEnter={footprint ? () => hover(footprint) : undefined}
-      onMouseLeave={footprint ? () => hover(undefined) : undefined}
+      onMouseEnter={() => {
+        isPointerOver.current = true
+        if (footprint) outline(footprint)
+      }}
+      onMouseLeave={() => {
+        isPointerOver.current = false
+        outline(undefined)
+      }}
     >
       <Flex direction="column" gap="1">
         <Flex justify="between" align="center" gap="2">
@@ -111,6 +127,7 @@ const JobRowEntry = ({ row, job }: { row: JobRow; job?: WorkflowJob }) => {
               items={outputs.mapItems}
               resultsCollection={outputs.details.resultsData}
               apiOrigin={outputs.apiOrigin}
+              jobId={row.id}
               nameFor={(item) => workflowOutputName(row.workflowTitle, item, row.itemId)}
               isLoading={outputs.isLoading}
             />

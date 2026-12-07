@@ -89,9 +89,10 @@ export const ItemInfoPanel: React.FC<ItemInfoPanelProps> = ({ item, isUserItem, 
       (needsAuth ? !!workspaceTokensData : true),
   })
 
-  // A workflow output pinned from the run panel holds the whole item, read from its results, so
-  // it is shown while the catalogue is read and if that fails
-  const isWholeItem = !!item?.pinId && isJobCollection
+  // A workflow output put on the map from the run panel holds the whole item, read from its
+  // results, so it is shown while the catalogue is read and if that fails. Items pinned from a
+  // search hold only some of their properties, so they have no runOutputKey.
+  const isWholeItem = !!item?.runOutputKey
 
   // Use fetched data if available, otherwise fallback to original item
   const dataResult = data ?? item

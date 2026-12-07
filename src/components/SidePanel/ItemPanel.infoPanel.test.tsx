@@ -48,6 +48,7 @@ const pinnedOutput = {
   type: 'Feature',
   collection: 'run-1',
   pinId: 'S2B_OUT-ndwi@run-1',
+  runOutputKey: 'job-1/S2B_OUT',
   geometry: { type: 'Point', coordinates: [0, 0] },
   bbox: [0, 0, 0, 0],
   properties: { datetime: '2026-07-08T11:43:49Z', gsd: 10 },
@@ -64,9 +65,9 @@ const pinnedOutput = {
   isUserCollection: false,
 } as unknown as Item
 
-const openInfo = () =>
+const openInfo = (item: Item = pinnedOutput) =>
   act(() => {
-    dataFinderStore.send({ type: 'toggleItemInfoPanel', item: pinnedOutput })
+    dataFinderStore.send({ type: 'toggleItemInfoPanel', item })
   })
 
 beforeAll(() => {
@@ -122,5 +123,15 @@ describe('item info for a workflow output pinned while another collection is ope
     act(() => fail(new Error('Unauthorized')))
     await waitFor(() => expect(screen.getByText('GSD')).toBeInTheDocument())
     expect(screen.queryByText('Error loading items!')).not.toBeInTheDocument()
+  })
+
+  it('shows the error for an item pinned from a job collection search, which holds only some of the item', async () => {
+    vi.mocked(fetchItemByUrl).mockRejectedValue(new Error('Unauthorized'))
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { runOutputKey: _key, ...searchPin } = pinnedOutput
+    render(withProviders(<ItemPanel collection={sentinelCollection} />))
+    openInfo(searchPin as Item)
+
+    expect(await screen.findByText('Error loading items!')).toBeInTheDocument()
   })
 })

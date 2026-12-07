@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Collection, StacRender } from '@/types'
+import type { Collection, Item, StacRender } from '@/types'
 import {
   aoi,
   item,
@@ -166,5 +166,87 @@ describe('dataFinderStore run panel events', () => {
     expect(context().isDatasetListOpen).toBe(true)
     dataFinderStore.send({ type: 'closeDatasetList' })
     expect(context().isDatasetListOpen).toBe(false)
+  })
+})
+
+describe('dataFinderStore shown workflow outputs', () => {
+  const context = () => dataFinderStore.getSnapshot().context
+  const output = (key: string, renderId = 'rgb'): Item => ({
+    ...item,
+    id: key.split('/')[1],
+    runOutputKey: key,
+    render: { ...render, id: renderId },
+    mapRender: { visible: true, opacity: 1 },
+  })
+
+  beforeEach(() => {
+    dataFinderStore.send({ type: 'resetRunPanel' })
+    dataFinderStore.send({ type: 'clearAllPinnedItems' })
+  })
+
+  it('shows outputs once each, and not those already pinned', () => {
+    dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a')] })
+    dataFinderStore.send({
+      type: 'showOutputs',
+      items: [output('job-1/a'), output('job-1/b'), output('job-1/b')],
+    })
+    expect(context().shownOutputs.map((shown) => shown.runOutputKey)).toEqual(['job-1/b'])
+    expect(context().pinnedItems.map((pin) => pin.runOutputKey)).toEqual(['job-1/a'])
+  })
+
+  it('moves a shown output to the pins with its render and map state', () => {
+    dataFinderStore.send({ type: 'showOutputs', items: [output('job-1/a', 'mask')] })
+    dataFinderStore.send({ type: 'changeOutputOpacity', keys: ['job-1/a'], opacity: 0.3 })
+    dataFinderStore.send({ type: 'setOutputVisibility', keys: ['job-1/a'], visible: false })
+    dataFinderStore.send({ type: 'setTileError', key: 'run-output:job-1/a', message: 'Broken' })
+
+    // The render given is ignored for a shown output: it keeps the one it is drawn with
+    dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a', 'rgb')] })
+
+    expect(context().shownOutputs).toEqual([])
+    expect(context().pinnedItems).toHaveLength(1)
+    expect(context().pinnedItems[0]).toMatchObject({
+      runOutputKey: 'job-1/a',
+      render: { id: 'mask' },
+      mapRender: { visible: false, opacity: 0.3 },
+    })
+    expect(context().pinnedItems[0].pinId).toBeTruthy()
+    expect(context().tileErrors).toEqual({})
+  })
+
+  it('replaces shown outputs keeping their map state, and leaves others alone', () => {
+    dataFinderStore.send({ type: 'showOutputs', items: [output('job-1/a'), output('job-1/b')] })
+    dataFinderStore.send({ type: 'changeOutputOpacity', keys: ['job-1/a'], opacity: 0.5 })
+    dataFinderStore.send({ type: 'hideOutputs', keys: ['job-1/b'] })
+
+    dataFinderStore.send({
+      type: 'replaceShownOutputs',
+      items: [output('job-1/a', 'mask'), output('job-1/b', 'mask')],
+    })
+
+    expect(context().shownOutputs).toHaveLength(1)
+    expect(context().shownOutputs[0]).toMatchObject({
+      runOutputKey: 'job-1/a',
+      render: { id: 'mask' },
+      mapRender: { opacity: 0.5 },
+    })
+  })
+
+  it('unpins outputs by key', () => {
+    dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a'), output('job-2/b')] })
+    dataFinderStore.send({ type: 'unpinOutputs', keys: ['job-1/a'] })
+    expect(context().pinnedItems.map((pin) => pin.runOutputKey)).toEqual(['job-2/b'])
+  })
+
+  it('takes shown outputs off the map when the run panel hides, and not with Clear All', () => {
+    dataFinderStore.send({ type: 'showOutputs', items: [output('job-1/a')] })
+    dataFinderStore.send({ type: 'setTileError', key: 'run-output:job-1/a', message: 'Broken' })
+    dataFinderStore.send({ type: 'clearAllPinnedItems' })
+    expect(context().shownOutputs).toHaveLength(1)
+    expect(context().tileErrors).toEqual({ 'run-output:job-1/a': 'Broken' })
+
+    dataFinderStore.send({ type: 'hideRunPanel' })
+    expect(context().shownOutputs).toEqual([])
+    expect(context().tileErrors).toEqual({})
   })
 })

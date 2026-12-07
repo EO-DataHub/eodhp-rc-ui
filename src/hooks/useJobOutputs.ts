@@ -10,6 +10,10 @@ const urlOrigin = (href: string | undefined) => {
   }
 }
 
+const NO_WORKSPACE_TOKEN = new Error(
+  'Could not get a workspace token to read them. Try signing in again.',
+)
+
 /**
  * A successful job's results and every result item, read with the workspace token. For other
  * jobs, without a job, or while not `enabled`, nothing is read.
@@ -20,16 +24,28 @@ export const useJobOutputs = (job: WorkflowJob | undefined, { enabled = true } =
     job: isReadable ? job : null,
     allItems: true,
   })
-  const error = details.workspaceTokenError ?? details.resultsError ?? details.itemsError ?? null
+  const needsResults =
+    isReadable && !!details.resultsLink && !details.resultsBlockedByWorkspaceContext
+  // For example when the token reply has no access token, or the user has no ID, so the results
+  // can never be read
+  const hasNoToken =
+    needsResults &&
+    !details.isLoadingWorkspaceToken &&
+    !details.workspaceTokenError &&
+    !details.hasWorkspaceToken
+  const error =
+    details.workspaceTokenError ??
+    (hasNoToken ? NO_WORKSPACE_TOKEN : null) ??
+    details.resultsError ??
+    details.itemsError ??
+    null
   const isLoading =
     !error &&
     isReadable &&
     (details.isLoadingWorkspaceToken ||
       details.isLoadingResults ||
       details.isLoadingItems ||
-      (!!details.resultsLink &&
-        !details.resultsBlockedByWorkspaceContext &&
-        details.resultsData === undefined))
+      (needsResults && details.resultsData === undefined))
 
   return {
     details,

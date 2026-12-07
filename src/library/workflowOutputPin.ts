@@ -6,6 +6,7 @@ import {
 } from './collectionRenderingConfig'
 import { getPinnedItemId } from './pinnedItemRenders'
 import { getWorkflowOutputCatalogueItemUrl } from './catalogUtils'
+import { toMapItem } from './mapItem'
 
 /** The property in which the index workflows record the ID of the item they were run on. */
 export const SOURCE_ITEM_ID_PROPERTY = 'eodh:source_item_id'
@@ -79,10 +80,16 @@ interface WorkflowOutputPinOptions {
   renderId?: string
   /** The name shown above the item in Pinned Items. Defaults to the results collection's title. */
   name?: string
+  /** The job that made the output, for the item's runOutputKey */
+  jobId?: string
 }
 
+/** "{job id}/{item id}": a workflow output's key among the shown outputs and pins. */
+export const runOutputKey = (jobId: string, itemId: string) => `${jobId}/${itemId}`
+
 /**
- * What the finder store's addPinnedItem needs to put a workflow output item on the map.
+ * A workflow output item ready for the map (`mapItem`, for the store's showOutputs and pinOutputs),
+ * and what the finder store's addPinnedItem needs to pin it.
  *
  * The results collection is marked as a job collection, so its tiles are sent with the workspace
  * token. The render is the one asked for, or the collection's first render. Output collections
@@ -95,20 +102,23 @@ interface WorkflowOutputPinOptions {
 export const workflowOutputPin = (
   resultItem: Item,
   resultsCollection: unknown,
-  { apiOrigin, renderId, name }: WorkflowOutputPinOptions = {},
+  { apiOrigin, renderId, name, jobId }: WorkflowOutputPinOptions = {},
 ) => {
   const collection = asCollection(resultsCollection, resultItem)
   const resultsSelfHref = collection.links?.find((link) => link.rel === 'self')?.href
   const catalogueUrl = getWorkflowOutputCatalogueItemUrl(resultItem, resultsSelfHref, apiOrigin)
+  const withKey: Item = jobId
+    ? { ...resultItem, runOutputKey: runOutputKey(jobId, resultItem.id) }
+    : resultItem
   const item: Item = catalogueUrl
     ? {
-        ...resultItem,
+        ...withKey,
         links: [
           ...(resultItem.links ?? []).filter((link) => link.rel !== 'self'),
           { rel: 'self', href: catalogueUrl, type: 'application/geo+json' },
         ],
       }
-    : resultItem
+    : withKey
   const chosen = renderId
     ? getWorkflowOutputRenders(item, collection).find((render) => render.id === renderId)
     : undefined
@@ -119,14 +129,23 @@ export const workflowOutputPin = (
       ? getItemRenderOptions(item)[0] ?? collectionRender
       : collectionRender)
 
+  const collectionName = name ?? collection.title ?? collection.id ?? ''
+
   return {
     pinId: getPinnedItemId(item, render),
+    mapItem: toMapItem(item, {
+      render,
+      collection,
+      collectionName,
+      isLicenseProprietary: false,
+      isUserCollection: false,
+    }),
     event: {
       type: 'addPinnedItem' as const,
       item,
       collection,
       collectionRender: render,
-      collectionName: name ?? collection.title ?? collection.id ?? '',
+      collectionName,
       isLicenseProprietary: false,
       isUserCollection: false,
     },

@@ -81,6 +81,7 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
           items={[item]}
           resultsCollection={details.resultsData}
           apiOrigin={jobOutputs.apiOrigin}
+          jobId={row.id}
           nameFor={nameFor}
         />
       ) : null
