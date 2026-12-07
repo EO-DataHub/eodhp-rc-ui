@@ -229,6 +229,8 @@ const dataFinderStore = createStore({
       }
     },
     clearItemIdSearch: (context) => {
+      // Closing the search box without a search must not move the user off their page
+      if (context.itemIdSearch === undefined) return context
       return {
         ...context,
         itemIdSearch: undefined,

@@ -13,6 +13,18 @@ export const MAX_TOTAL_ITEMS = 100
 export const MAX_USER_COLLECTION_ITEMS = 10000
 export const PAGE_SIZE = 10
 
+/**
+ * Makes a typed item ID safe to put in an item URL path. Characters such as "#", "?" and "%"
+ * are encoded so they stay part of the ID. "/" is kept, because item IDs can contain it
+ * (see utils/permalink). Returns undefined for IDs with "." or ".." segments, which the
+ * browser would resolve as relative paths and so fetch some other resource.
+ */
+export const toItemIdPath = (itemId: string): string | undefined => {
+  const segments = itemId.split('/')
+  if (segments.some((segment) => segment === '.' || segment === '..')) return undefined
+  return segments.map(encodeURIComponent).join('/')
+}
+
 export const useItemsQuery = () => {
   const { currentWorkspace, token, userInfo, isAuthenticated } = useContext(AuthenticationContext)
   const collection = useSelector(dataFinderStore, (state) => state.context.collection)
@@ -80,8 +92,12 @@ export const useItemsQuery = () => {
       workspaceToken = workspaceTokensData?.access
     }
 
+    const itemIdPath = toItemIdPath(itemId)
+    // No real item can be addressed by an ID like this
+    if (!itemIdPath) return []
+
     try {
-      return [await fetchItem({ collectionUrl, itemId, workspaceToken })]
+      return [await fetchItem({ collectionUrl, itemId: itemIdPath, workspaceToken })]
     } catch (error) {
       // A missing item is an empty result, not an error
       if (error instanceof ItemNotFoundError) return []
@@ -143,7 +159,15 @@ export const useItemsQuery = () => {
       (!isJobCollection || !!jobWorkspaceTokensData) &&
       // For user collections, wait for workspace tokens
       (!isUserCollection || !!workspaceTokensData),
-    placeholderData: (previousValue: Item[] | undefined): Item[] => previousValue ?? [],
+    // Keep showing the previous results while the map search refetches, but not when
+    // switching into, out of or between ID searches: old results would look like matches
+    placeholderData: (previousValue, previousQuery): Item[] => {
+      const previousKey = previousQuery?.queryKey[1]
+      const previousWasIdSearch =
+        typeof previousKey === 'string' && previousKey.includes('"itemIdSearch"')
+      if (isItemIdSearch || previousWasIdSearch) return []
+      return previousValue ?? []
+    },
   })
 
   const pageCount = Math.ceil(allItems.length / PAGE_SIZE)

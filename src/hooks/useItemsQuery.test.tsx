@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import type { Collection, Item } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
-import { useItemsQuery } from './useItemsQuery'
+import { toItemIdPath, useItemsQuery } from './useItemsQuery'
 import { fetchItem, fetchItems, fetchUserItems, ItemNotFoundError } from '@/services/itemService'
 import { fetchWorkspaceTokens } from '@/services/workspaceTokenService'
 
@@ -154,6 +154,59 @@ describe('useItemsQuery', () => {
     expect(result.current.isItemIdSearch).toBe(false)
   })
 
+  it('encodes characters that would change the URL', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'scene#1?v=2' })
+    const { result } = renderUseItemsQuery()
+
+    await waitFor(() => expect(result.current.allItems).toEqual([item]))
+    expect(fetchItem).toHaveBeenCalledWith(expect.objectContaining({ itemId: 'scene%231%3Fv%3D2' }))
+  })
+
+  it('does not fetch an ID with relative path segments', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: '../../search' })
+    const { result } = renderUseItemsQuery()
+
+    await waitFor(() => expect(result.current.isFetched).toBe(true))
+    expect(result.current.allItems).toEqual([])
+    expect(result.current.error).toBeNull()
+    expect(fetchItem).not.toHaveBeenCalled()
+  })
+
+  it('does not show the previous results while an ID search loads', async () => {
+    const { result } = renderUseItemsQuery()
+    await waitFor(() => expect(result.current.allItems).toEqual(bboxItems))
+
+    let resolveItem: (value: Item) => void = () => undefined
+    vi.mocked(fetchItem).mockReturnValue(new Promise((resolve) => (resolveItem = resolve)))
+    act(() => {
+      dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    })
+
+    await waitFor(() => expect(result.current.isFetching).toBe(true))
+    expect(result.current.allItems).toEqual([])
+
+    act(() => resolveItem(item))
+    await waitFor(() => expect(result.current.allItems).toEqual([item]))
+  })
+
+  it('does not show the found item while the normal search reloads', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    const { result } = renderUseItemsQuery()
+    await waitFor(() => expect(result.current.allItems).toEqual([item]))
+
+    let resolveItems: (value: Item[]) => void = () => undefined
+    vi.mocked(fetchItems).mockReturnValue(new Promise((resolve) => (resolveItems = resolve)))
+    act(() => {
+      dataFinderStore.send({ type: 'clearItemIdSearch' })
+    })
+
+    await waitFor(() => expect(result.current.isFetching).toBe(true))
+    expect(result.current.allItems).toEqual([])
+
+    act(() => resolveItems(bboxItems))
+    await waitFor(() => expect(result.current.allItems).toEqual(bboxItems))
+  })
+
   it('sends the workspace token when searching a user collection by ID', async () => {
     vi.mocked(fetchWorkspaceTokens).mockResolvedValue({ access: 'ws-access' } as never)
     dataFinderStore.send({
@@ -180,6 +233,20 @@ describe('useItemsQuery', () => {
 })
 
 describe('item ID search store events', () => {
+  it('keeps the current page when closing the box without a search', () => {
+    dataFinderStore.send({ type: 'pageChange', page: 3 })
+    dataFinderStore.send({ type: 'clearItemIdSearch' })
+    expect(dataFinderStore.getSnapshot().context.page).toBe(3)
+    dataFinderStore.send({ type: 'pageChange', page: 0 })
+  })
+
+  it('goes back to the first page when an active search is cleared', () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    dataFinderStore.send({ type: 'pageChange', page: 3 })
+    dataFinderStore.send({ type: 'clearItemIdSearch' })
+    expect(dataFinderStore.getSnapshot().context.page).toBe(0)
+  })
+
   it('treats a blank ID as no search', () => {
     dataFinderStore.send({ type: 'setItemIdSearch', itemId: '   ' })
     expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBeUndefined()
@@ -189,5 +256,27 @@ describe('item ID search store events', () => {
     dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
     dataFinderStore.send({ type: 'setCollection', collection })
     expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBeUndefined()
+  })
+})
+
+describe('toItemIdPath', () => {
+  it('leaves plain IDs alone', () => {
+    expect(toItemIdPath('neodc.sentinel_ard.S2A_20261204_T30VVJ')).toBe(
+      'neodc.sentinel_ard.S2A_20261204_T30VVJ',
+    )
+  })
+
+  it('keeps "/" so IDs containing it still work', () => {
+    expect(toItemIdPath('folder/scene 1')).toBe('folder/scene%201')
+  })
+
+  it('encodes "#", "?" and "%"', () => {
+    expect(toItemIdPath('a#b?c%d')).toBe('a%23b%3Fc%25d')
+  })
+
+  it('refuses "." and ".." segments', () => {
+    expect(toItemIdPath('../search')).toBeUndefined()
+    expect(toItemIdPath('a/./b')).toBeUndefined()
+    expect(toItemIdPath('..')).toBeUndefined()
   })
 })
