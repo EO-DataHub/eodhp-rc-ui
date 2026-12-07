@@ -112,10 +112,13 @@ describe('ProcessDetailPage for a workflow', () => {
     expect((await destinationParts()).params).not.toHaveProperty('pickDataset')
   })
 
-  it('goes to the dataset list with no process chosen when the workflow names no dataset', async () => {
+  it('goes to the dataset list with the workflow chosen when the workflow names no dataset', async () => {
     renderPage(anyDatasetWorkflow)
     fireEvent.click(await runButton())
-    expect(await destination()).toBe('/')
+    expect(await destinationParts()).toEqual({
+      pathname: '/finder',
+      params: { process: anyDatasetWorkflow.id, pickDataset: '1' },
+    })
   })
 
   it('does not open the Run workflow dialog', async () => {
@@ -173,14 +176,17 @@ describe('ProcessDetailPage for an item notebook', () => {
     expect((await destinationParts()).params).not.toHaveProperty('pickDataset')
   })
 
-  it('goes to the dataset list with no process chosen when the notebook names no dataset', async () => {
+  it('goes to the dataset list with the notebook chosen when the notebook names no dataset', async () => {
     const anyDatasetNotebook: ProcessDetail = {
       ...itemNotebook,
       properties: { ...itemNotebook.properties, applicableCollections: [] },
     }
     renderPage(anyDatasetNotebook)
     fireEvent.click(await openInFinderButton())
-    expect(await destination()).toBe('/')
+    expect(await destinationParts()).toEqual({
+      pathname: '/finder',
+      params: { process: 'ndvi_notebook', pickDataset: '1' },
+    })
   })
 
   it('disables Open in Data Finder when signed out', async () => {
