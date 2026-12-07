@@ -245,6 +245,22 @@ describe('useWorkflowRun', () => {
     expect(result.current.canRun).toBe(false)
   })
 
+  it('asks for confirmation again when the items change but their number does not', async () => {
+    pinItems(fanOutItems(CONFIRM_JOBS_ABOVE + 1, 'S2A_A'))
+    const { result } = renderRun({ workflow: ndviWorkflow, source: 'pinned' })
+    await waitFor(() => expect(result.current.needsConfirmation).toBe(true))
+    act(() => result.current.setConfirmed(true))
+    expect(result.current.canRun).toBe(true)
+
+    act(() => {
+      clearPins()
+      pinItems(fanOutItems(CONFIRM_JOBS_ABOVE + 1, 'S2A_B'))
+    })
+    expect(result.current.jobCount).toBe(CONFIRM_JOBS_ABOVE + 1)
+    expect(result.current.confirmed).toBe(false)
+    expect(result.current.canRun).toBe(false)
+  })
+
   it('blocks a run on private items for a workflow that reads items by link, not one that stages them in', async () => {
     pinItems([fanOutItem('S2A_PUBLIC')])
     pinItems(

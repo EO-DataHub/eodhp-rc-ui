@@ -182,7 +182,11 @@ export const useWorkflowRun = ({
   const { needsConfirmation } = runLimits(jobCount, isSingleItem)
 
   // A confirmation holds only for the items it was given for
-  const confirmKey = `${source}|${setId ?? ''}|${jobCount}`
+  const confirmKey = useMemo(
+    () =>
+      `${source}|${setId ?? ''}|${(items ?? []).map((target) => `${target.collection}/${target.id}`).join(',')}`,
+    [source, setId, items],
+  )
   const [confirmedKey, setConfirmedKey] = useState<string | null>(null)
   // Forget a confirmation once the items change, so returning to the same count asks again
   if (confirmedKey !== null && confirmedKey !== confirmKey) setConfirmedKey(null)
