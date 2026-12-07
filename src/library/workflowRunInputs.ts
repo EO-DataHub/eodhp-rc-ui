@@ -28,6 +28,14 @@ export const getItemInputs = (inputs: WorkflowInputs) =>
 export const hasAreaInput = (inputs: WorkflowInputs) =>
   Object.entries(inputs).some(([key, def]) => getHubInputKind(key, def) === 'area')
 
+const requiredAreaInputs = (inputs: WorkflowInputs) =>
+  Object.entries(inputs).filter(
+    ([key, def]) => getHubInputKind(key, def) === 'area' && def.required === true,
+  )
+
+/** The workflow cannot run without an area, so one must be drawn and included. */
+export const isAreaRequired = (inputs: WorkflowInputs) => requiredAreaInputs(inputs).length > 0
+
 /** True when the user has fields to fill in or an area to include. */
 export const hasInputsToSet = (inputs: WorkflowInputs) =>
   getUserInputs(inputs).length > 0 || hasAreaInput(inputs)
@@ -72,10 +80,9 @@ export const missingRequiredInputs = (
   const missing = getUserInputs(inputs)
     .filter(([key, def]) => isRequiredInput(def) && isEmptyUserValue(def, values[key]))
     .map(([key, def]) => inputLabel(key, def))
-  const areaInputs = Object.entries(inputs).filter(
-    ([key, def]) => getHubInputKind(key, def) === 'area' && isRequiredInput(def),
-  )
-  if (!areaIncluded) missing.push(...areaInputs.map(([key, def]) => inputLabel(key, def)))
+  if (!areaIncluded) {
+    missing.push(...requiredAreaInputs(inputs).map(([key, def]) => inputLabel(key, def)))
+  }
   return missing
 }
 
