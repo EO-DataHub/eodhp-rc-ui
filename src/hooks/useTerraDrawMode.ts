@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { TerraDraw } from 'terra-draw'
-import maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import { moveTerraDrawLayersToTop } from '@/lib/terradraw/helpers/layerManagement'
 
 interface UseTerraDrawModeOptions {

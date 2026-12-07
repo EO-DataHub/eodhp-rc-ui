@@ -1,5 +1,5 @@
 import { useEffect, useRef, useImperativeHandle, forwardRef } from 'react'
-import maplibregl from 'maplibre-gl'
+import type * as maplibregl from 'maplibre-gl'
 import { useTerraDrawInstance } from '@/hooks/useTerraDrawInstance'
 import { useTerraDrawMode } from '@/hooks/useTerraDrawMode'
 import { useTerraDrawEvents } from '@/hooks/useTerraDrawEvents'
