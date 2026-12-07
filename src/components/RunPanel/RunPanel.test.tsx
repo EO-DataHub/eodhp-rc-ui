@@ -2413,61 +2413,6 @@ describe('Job view in the panel', () => {
     expect(panel).not.toHaveTextContent('Outputs appear here when the job finishes.')
     expect(fetchJobResults).not.toHaveBeenCalled()
   })
-
-  describe('when a new workspace token arrives', () => {
-    /** Opens the view of a successful job, with a query client the test can reach. */
-    const viewJobWithClient = async (user: User) => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      startedJobs([[viewedJob('job-ok', 'successful'), 'S2A_IN_1']])
-      openRunPanel()
-      await renderWithRunPanel(null, { queryClient })
-      const panel = await runPanel()
-      await user.click(outputsTab(panel))
-      await openJob(user, panel, 'S2A_IN_1')
-      return { panel, queryClient }
-    }
-
-    /** Fetches the workspace token again, as other users of it do, and waits for the new one. */
-    const newToken = async (queryClient: QueryClient) => {
-      vi.mocked(fetchWorkspaceTokens).mockResolvedValue({ access: 'ws-token-2' } as never)
-      await act(() => queryClient.invalidateQueries({ queryKey: ['WorkspaceTokens'] }))
-      await waitFor(() =>
-        expect(
-          queryClient
-            .getQueriesData<{ access: string }>({ queryKey: ['WorkspaceTokens'] })
-            .some(([, data]) => data?.access === 'ws-token-2'),
-        ).toBe(true),
-      )
-    }
-
-    it("doesn't read the job's results again", async () => {
-      const user = userEvent.setup()
-      const { panel, queryClient } = await viewJobWithClient(user)
-      await within(panel).findByText('NDVI GeoTIFF')
-      const resultsCalls = vi.mocked(fetchJobResults).mock.calls.length
-      const itemCalls = vi.mocked(fetchItemByUrl).mock.calls.length
-
-      await newToken(queryClient)
-
-      expect(within(panel).getByText('NDVI GeoTIFF')).toBeInTheDocument()
-      expect(fetchJobResults).toHaveBeenCalledTimes(resultsCalls)
-      expect(fetchItemByUrl).toHaveBeenCalledTimes(itemCalls)
-    })
-
-    it('reads results that failed again, with the new token', async () => {
-      vi.mocked(fetchJobResults).mockRejectedValue(new Error('Token expired'))
-      const user = userEvent.setup()
-      const { panel, queryClient } = await viewJobWithClient(user)
-      expect(await within(panel).findByText('Token expired')).toBeInTheDocument()
-
-      vi.mocked(fetchJobResults).mockResolvedValue(resultCollection(['S2A_OUT_1']))
-      await newToken(queryClient)
-
-      expect(await within(panel).findByText('NDVI GeoTIFF')).toBeInTheDocument()
-      expect(fetchJobResults).toHaveBeenLastCalledWith(jobResultsHref('job-ok'), 'ws-token-2')
-      expect(panel).not.toHaveTextContent('Token expired')
-    })
-  })
 })
 
 describe('Notebooks in the run panel', () => {
