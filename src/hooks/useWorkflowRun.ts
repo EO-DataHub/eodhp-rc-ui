@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@xstate/store/react'
 import type { InputParameterEntry, Item, ProcessDetail, ProcessRecord } from '@/types'
@@ -17,6 +17,7 @@ import {
   getHubApiOrigin,
   getSelfLinkHref,
   getWorkflowExecutionUrl,
+  processAppliesTo,
 } from '@/library/integrationTools'
 import {
   savedSetLaunchItems,
@@ -35,6 +36,7 @@ import {
   isFullRecord,
   isHalfFilledRange,
   missingRequiredInputs,
+  plural,
   toLaunchValues,
   userValueText,
   type UserValues,
@@ -139,8 +141,14 @@ export const useWorkflowRun = ({
   const results =
     resultsQuery.isSuccess && !resultsQuery.isPlaceholderData ? resultsQuery.data : undefined
 
-  /** The items to run on, one job each. Undefined while they load. */
-  const items: LaunchItem[] | undefined = useMemo(() => {
+  /** The workflow runs on items of this dataset. A list record names its datasets too. */
+  const runsOnDataset = useCallback(
+    (collectionId?: string) => !workflow || processAppliesTo(workflow, collectionId),
+    [workflow],
+  )
+
+  /** The source's items before the workflow's datasets are checked. Undefined while they load. */
+  const sourceItems: LaunchItem[] | undefined = useMemo(() => {
     switch (source) {
       case 'item':
         return item ? [item] : []
@@ -149,10 +157,19 @@ export const useWorkflowRun = ({
       case 'set':
         return chosenSet ? savedSetLaunchItems(chosenSet) : undefined
       case 'results':
-        // A run cannot start more jobs than this, so a bigger search runs on its first results
-        return results?.slice(0, MAX_JOBS_PER_RUN)
+        return results
     }
   }, [source, item, pinnedItems, chosenSet, results])
+
+  /**
+   * The items to run on, one job each. Undefined while they load. Items from datasets the workflow
+   * does not run on are left out, and the source's note says how many.
+   */
+  const items: LaunchItem[] | undefined = useMemo(() => {
+    const supported = sourceItems?.filter((target) => runsOnDataset(target.collection))
+    // A run cannot start more jobs than this, so a bigger search runs on its first results
+    return source === 'results' ? supported?.slice(0, MAX_JOBS_PER_RUN) : supported
+  }, [source, sourceItems, runsOnDataset])
 
   const isSingleItem = source === 'item'
 
@@ -192,31 +209,61 @@ export const useWorkflowRun = ({
     })
   }
 
+  // The list record's title, so the notes can name the workflow before its full record loads
+  const runTitle = workflowTitle || (workflow?.properties.title ?? workflow?.id ?? 'This workflow')
+  const unsupportedPinned = pinnedItems.filter((target) => !runsOnDataset(target.collection))
+
   const sourceUnavailableReason = (option: RunSource): string | undefined => {
     switch (option) {
       // The default source, so it stays open with no item: its note says how to pick one
       case 'item':
         return undefined
       case 'pinned':
-        return pinnedItems.length > 0 ? undefined : 'Pin some items on the map first'
+        if (pinnedItems.length === 0) return 'Pin some items on the map first'
+        return unsupportedPinned.length === pinnedItems.length
+          ? `None of your pinned items are from datasets ${runTitle} runs on`
+          : undefined
       case 'set':
         if (!token || !currentWorkspace) return 'Select a workspace to use saved sets'
         if (setsQuery.error) return setsQuery.error.message
         return setsQuery.data && setsQuery.data.length === 0 ? 'Save a set first' : undefined
       case 'results':
         if (!searchCollection) return 'Search for items in the Data Finder first'
+        if (!runsOnDataset(searchCollection.id)) {
+          return `${runTitle} does not run on ${searchCollection.title ?? searchCollection.id}`
+        }
         return results && results.length === 0 ? 'The search has no results' : undefined
     }
   }
 
+  /** Says how many of the source's items are left out because the workflow does not run on them. */
+  const leftOutNote = (all: LaunchItem[], what: string) => {
+    const leftOut = all.filter((target) => !runsOnDataset(target.collection)).length
+    if (leftOut === 0) return undefined
+    if (leftOut === all.length) return `None of ${what} are from datasets ${runTitle} runs on.`
+    return `${leftOut} of ${plural(all.length, 'item')} ${leftOut === 1 ? 'is' : 'are'} from datasets ${runTitle} does not run on, so ${leftOut === 1 ? 'it is' : 'they are'} left out.`
+  }
+
   const sourceNote = (option: RunSource): string | undefined => {
-    if (option === 'item') {
-      return item ? item.id : `Pick an item: press Run ${workflowTitle} on a result card.`
+    switch (option) {
+      case 'item':
+        if (!item) return `Pick an item: press Run ${runTitle} on a result card.`
+        return runsOnDataset(item.collection)
+          ? item.id
+          : `${item.id} is from a dataset ${runTitle} does not run on. Pick another item.`
+      case 'pinned':
+        return leftOutNote(pinnedItems, 'your pinned items')
+      case 'set':
+        return chosenSet
+          ? leftOutNote(savedSetLaunchItems(chosenSet), "this set's items")
+          : undefined
+      case 'results': {
+        if (!results || results.length <= MAX_JOBS_PER_RUN) return undefined
+        // At the cap, the search may have more results than were loaded
+        const total = resultsCapped ? `${resultsCap}+` : `${results.length}`
+        return `The run uses the first ${MAX_JOBS_PER_RUN} of ${total} results.`
+      }
     }
-    if (option !== 'results' || !results || results.length <= MAX_JOBS_PER_RUN) return undefined
-    // At the cap, the search may have more results than were loaded
-    const total = resultsCapped ? `${resultsCap}+` : `${results.length}`
-    return `The run uses the first ${MAX_JOBS_PER_RUN} of ${total} results.`
   }
 
   const halfFilledRange = getUserInputs(inputs).some(

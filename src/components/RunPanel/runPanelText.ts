@@ -56,5 +56,7 @@ export const runPanelBadgeText = ({
   }
   // The same default as the run form: a single item
   const runSource = source ?? 'item'
-  return `${title} · ${sourceText(runSource, pinnedCount, !!item)}`
+  // As in the run form, an item from a dataset the workflow does not run on is left out
+  const hasItem = !!item && processAppliesTo(process, item.collection)
+  return `${title} · ${sourceText(runSource, pinnedCount, hasItem)}`
 }

@@ -155,6 +155,72 @@ describe('useWorkflowRun', () => {
     expect(result.current.jobCount).toBe(results.length)
   })
 
+  it('leaves out pinned items from datasets the workflow does not run on, and says so', async () => {
+    pinItems([
+      fanOutItem('S2A_OK_1'),
+      fanOutItem('S1A_OTHER', { collection: 'sentinel1_grd' }),
+      fanOutItem('S2A_OK_2'),
+    ])
+    const { result } = renderRun({ workflow: ndviWorkflow, source: 'pinned' })
+    await waitFor(() => expect(result.current.canRun).toBe(true))
+
+    expect(ids(result.current.items)).toEqual(['S2A_OK_1', 'S2A_OK_2'])
+    expect(result.current.sourceNote('pinned')).toBe(
+      '1 of 3 items is from datasets NDVI does not run on, so it is left out.',
+    )
+
+    await act(() => result.current.run())
+    expect(sentItemLinks(vi.mocked(launchWorkflow).mock.calls)).toEqual([
+      fanOutItemHref('S2A_OK_1'),
+      fanOutItemHref('S2A_OK_2'),
+    ])
+  })
+
+  it('makes pinned items unavailable when none are from datasets the workflow runs on', () => {
+    pinItems([fanOutItem('S1A_OTHER', { collection: 'sentinel1_grd' })])
+    const { result } = renderRun({ workflow: ndviWorkflow, source: 'item' })
+    expect(result.current.sourceUnavailableReason('pinned')).toBe(
+      'None of your pinned items are from datasets NDVI runs on',
+    )
+  })
+
+  it('blocks a saved set whose items are all from datasets the workflow does not run on', async () => {
+    vi.mocked(fetchSavedSet).mockResolvedValue(
+      savedSet([setItem('S1A_SET', { collectionId: 'sentinel1_grd' })]),
+    )
+    const { result } = renderRun({ workflow: ndviWorkflow, setId: set.id, source: 'set' })
+    await waitFor(() => expect(result.current.items).toEqual([]))
+
+    expect(result.current.sourceNote('set')).toBe(
+      "None of this set's items are from datasets NDVI runs on.",
+    )
+    expect(findBlocker(result.current.blockers, 'noItems')).toBeDefined()
+    expect(result.current.canRun).toBe(false)
+  })
+
+  it('makes All results unavailable when the search is on a dataset the workflow does not run on', () => {
+    dataFinderStore.send({
+      type: 'setCollection',
+      collection: { ...sentinelCollection, id: 'landsat_c2l2', title: 'Landsat C2 L2' },
+    })
+    const { result } = renderRun({ workflow: ndviWorkflow, source: 'item' })
+    expect(result.current.sourceUnavailableReason('results')).toBe(
+      'NDVI does not run on Landsat C2 L2',
+    )
+  })
+
+  it('does not run on a picked item from a dataset the workflow does not run on', async () => {
+    const otherItem = fanOutItem('S1A_PICKED', { collection: 'sentinel1_grd' })
+    const { result } = renderRun({ workflow: ndviWorkflow, item: otherItem, source: 'item' })
+    await waitFor(() => expect(result.current.detail).toBeTruthy())
+
+    expect(result.current.items).toEqual([])
+    expect(result.current.sourceNote('item')).toBe(
+      'S1A_PICKED is from a dataset NDVI does not run on. Pick another item.',
+    )
+    expect(result.current.canRun).toBe(false)
+  })
+
   it('asks for confirmation above the confirmation threshold, allows the ceiling and blocks above it', async () => {
     pinItems(fanOutItems(CONFIRM_JOBS_ABOVE, 'S2A_A'))
     const { result } = renderRun({ workflow: ndviWorkflow, source: 'pinned' })

@@ -11,7 +11,7 @@ import { WorkflowOutputsTab } from './WorkflowOutputsTab'
 import { NotebookLaunchForm } from './NotebookLaunchForm'
 import { ProcessTypeBadge } from './ProcessTypeBadge'
 import { runPanelBadgeText } from './runPanelText'
-import { processRunsOnOpenDataset } from '@/library/integrationTools'
+import { processAppliesTo, processRunsOnOpenDataset } from '@/library/integrationTools'
 import styles from './RunPanel.module.scss'
 
 const ChosenProcess = ({
@@ -62,7 +62,11 @@ export const RunPanel: React.FC = () => {
   const collection = useSelector(dataFinderStore, (state) => state.context.collection)
   const runSource = useSelector(dataFinderStore, (state) => state.context.runSource)
   const runItem = useSelector(dataFinderStore, (state) => state.context.runItem)
-  const pinnedCount = useSelector(dataFinderStore, (state) => state.context.pinnedItems.length)
+  const pinnedItems = useSelector(dataFinderStore, (state) => state.context.pinnedItems)
+  // The pinned items a run would use: those from datasets the chosen process runs on
+  const pinnedCount = chosenProcess
+    ? pinnedItems.filter((pinned) => processAppliesTo(chosenProcess, pinned.collection)).length
+    : pinnedItems.length
   const [tab, setTab] = useState<PanelTab>('processes')
 
   const { sharedQuery, userQuery, allJobs, sharedJobs, visitJobs } = useRunPanelJobs(
