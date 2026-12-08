@@ -126,6 +126,7 @@ describe('dataFinderStore run panel events', () => {
     itemId: item.id,
     workflowId: 'ndvi',
     workflowTitle: 'NDVI',
+    workspace: 'my-ws',
     startedAt: '2026-11-24T10:00:00Z',
   }
 

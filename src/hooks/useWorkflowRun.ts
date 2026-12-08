@@ -71,8 +71,8 @@ interface WorkflowRunOptions {
   /** The saved set to run on, for the saved set source. */
   setId?: string | null
   onSetIdChange: (setId: string) => void
-  /** Called with the jobs each run or retry started. */
-  onJobsStarted?: (jobs: StartedJob[]) => void
+  /** Called with the jobs each run or retry started, and the workspace that started them. */
+  onJobsStarted?: (jobs: StartedJob[], workspace: string) => void
 }
 
 export const useWorkflowRun = ({
@@ -329,8 +329,11 @@ export const useWorkflowRun = ({
   const setValue = (key: string, value: string) => setValues((prev) => ({ ...prev, [key]: value }))
 
   /** Starts a job for each item. Returns null when no job could be sent. */
-  const submit = async (targets: LaunchItem[]): Promise<FanOutResult | null> => {
+  const submit = async (
+    targets: LaunchItem[],
+  ): Promise<(FanOutResult & { workspace: string }) | null> => {
     if (!detail || !token || !currentWorkspace) return null
+    const workspace = currentWorkspace
 
     const executionUrl = getWorkflowExecutionUrl(detail)
     if (!executionUrl) {
@@ -341,15 +344,16 @@ export const useWorkflowRun = ({
     setIsLaunching(true)
     setLaunchError(null)
     try {
-      const { access } = await fetchWorkspaceTokens(currentWorkspace, token)
+      const { access } = await fetchWorkspaceTokens(workspace, token)
       const userValues = toLaunchValues(inputs, values)
-      return await submitJobs(targets, (target) =>
+      const result = await submitJobs(targets, (target) =>
         launchWorkflow(
           executionUrl,
           { ...buildWorkflowVariables(inputs, contextFor(target)), ...userValues },
           access,
         ),
       )
+      return { ...result, workspace }
     } catch (err) {
       setLaunchError(
         err instanceof Error ? err.message : "Couldn't start the workflow. Please try again.",
@@ -386,7 +390,7 @@ export const useWorkflowRun = ({
     }
     setStartedJobs(result.started)
     setFailedJobs(result.failed)
-    onJobsStarted?.(result.started)
+    onJobsStarted?.(result.started, result.workspace)
     return true
   }
 
@@ -395,7 +399,7 @@ export const useWorkflowRun = ({
     if (!result) return
     setStartedJobs((prev) => [...prev, ...result.started])
     setFailedJobs(result.failed)
-    onJobsStarted?.(result.started)
+    onJobsStarted?.(result.started, result.workspace)
   }
 
   /** One job on one item started, so the user can go straight to it. */

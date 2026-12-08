@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useSelector } from '@xstate/store/react'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
@@ -28,12 +28,19 @@ export const RUN_PANEL_SHARED_JOBS_KEY = 'RunPanelSharedJobs'
  * The user's own list is read when the jobs are shown, and on Try again or Refresh. It is not
  * polled.
  *
+ * Only the jobs this visit started in the chosen workspace count: a job started before the user
+ * changed workspace is in the other workspace's lists, not in these.
+ *
  * @param wanted - The jobs are shown, for example on the Workflow outputs tab. The shared list is
  *   always read while there are jobs started in this visit, for the badge.
  */
 export const useRunPanelJobs = (wanted: boolean) => {
   const { token, currentWorkspace } = useContext(AuthenticationContext)
-  const visitJobs = useSelector(dataFinderStore, (state) => state.context.visitJobs)
+  const allVisitJobs = useSelector(dataFinderStore, (state) => state.context.visitJobs)
+  const visitJobs = useMemo(
+    () => allVisitJobs.filter((job) => job.workspace === currentWorkspace),
+    [allVisitJobs, currentWorkspace],
+  )
   const startedIds = visitJobs.map((job) => job.jobId)
   const signedIn = !!token && !!currentWorkspace
   const sharedPageSize = Math.min(

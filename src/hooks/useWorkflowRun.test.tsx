@@ -374,4 +374,14 @@ describe('useWorkflowRun jobs started', () => {
     const [retriedJobs] = onJobsStarted.mock.calls[1] as [{ item: { id: string } }[]]
     expect(ids(retriedJobs.map((job) => job.item))).toEqual(['S2A_NEW_2'])
   })
+
+  it('passes the workspace that started the jobs to onJobsStarted', async () => {
+    pinItems(fanOutItems(1, 'S2A_WS'))
+    const onJobsStarted = vi.fn()
+    const { result } = renderRun({ workflow: ndviWorkflow, source: 'pinned', onJobsStarted })
+    await waitFor(() => expect(result.current.canRun).toBe(true))
+
+    await act(() => result.current.run())
+    expect(onJobsStarted).toHaveBeenCalledWith(expect.any(Array), 'my-ws')
+  })
 })

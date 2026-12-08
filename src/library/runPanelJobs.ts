@@ -9,6 +9,8 @@ export interface VisitJob {
   itemId: string
   workflowId: string
   workflowTitle: string
+  /** The workspace that started it. The run panel shows it only while that workspace is chosen. */
+  workspace: string
   /** When the run panel started it, for ordering until the jobs list has it. */
   startedAt: string
 }
