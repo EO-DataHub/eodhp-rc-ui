@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { getPinnedLayerMoves, movePinnedItem, PINNED_LAYERS_ANCHOR_ID } from './pinnedLayerOrder'
+import {
+  getPinnedLayerMoves,
+  movePinnedItem,
+  pinIdFromSourceId,
+  pinnedSourceId,
+  PINNED_LAYERS_ANCHOR_ID,
+  RUN_OUTPUTS_ANCHOR_ID,
+  runOutputSourceId,
+  tileErrorKeyFromSourceId,
+} from './pinnedLayerOrder'
 
 const items = ['a', 'b', 'c', 'd'].map((pinId) => ({ pinId }))
 const ids = (list: { pinId?: string }[]) => list.map((item) => item.pinId)
@@ -70,4 +79,31 @@ describe('getPinnedLayerMoves', () => {
   test('waits for the anchor before moving anything', () => {
     expect(getPinnedLayerMoves(['base', 'c', 'a'], ['a', 'b', 'c'])).toEqual([])
   })
+})
+
+test('pinIdFromSourceId reads back the pin id of a pinned source', () => {
+  expect(pinIdFromSourceId(pinnedSourceId('item-1-Natural Color'))).toBe('item-1-Natural Color')
+  expect(pinIdFromSourceId('jsx-source-3')).toBeUndefined()
+  expect(pinIdFromSourceId(undefined)).toBeUndefined()
+})
+
+test('tileErrorKeyFromSourceId gives the pin id of a pinned source, or the key of a shown output', () => {
+  expect(tileErrorKeyFromSourceId(pinnedSourceId('item-1-rgb'))).toBe('item-1-rgb')
+  expect(tileErrorKeyFromSourceId(runOutputSourceId('job-1/item-1'))).toBe(
+    'run-output:job-1/item-1',
+  )
+  expect(tileErrorKeyFromSourceId('jsx-source-3')).toBeUndefined()
+})
+
+test('getPinnedLayerMoves stacks layers under the anchor given', () => {
+  expect(
+    getPinnedLayerMoves(
+      ['base', 'b', RUN_OUTPUTS_ANCHOR_ID, 'a', PINNED_LAYERS_ANCHOR_ID],
+      ['a', 'b'],
+      RUN_OUTPUTS_ANCHOR_ID,
+    ),
+  ).toEqual([
+    ['a', RUN_OUTPUTS_ANCHOR_ID],
+    ['b', RUN_OUTPUTS_ANCHOR_ID],
+  ])
 })

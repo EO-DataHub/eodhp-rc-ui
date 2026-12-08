@@ -7,12 +7,15 @@ import area from '@turf/area'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useAuthenticatedTileUrls } from '@/hooks/useAuthenticatedTileUrls'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
+import { tileErrorKeyFromSourceId } from '@/library/pinnedLayerOrder'
+import { createTileErrorTracker } from '@/library/tileErrors'
 
 import Maplibre, { MapRef } from 'react-map-gl/maplibre'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { loadMaplibre } from '@/library/maplibreLib'
 
 import PinnedItemsLayer from './layers/PinnedItems'
+import RunOutputsLayer from './layers/RunOutputs'
 import QueryItemsLayer from './layers/QueryItems'
 import HoveredItemLayer from './layers/HoveredItem'
 import { RestoreAOIDialog } from './RestoreAOIDialog'
@@ -37,6 +40,12 @@ export const Map = () => {
     isDrawing: () => boolean
   } | null>(null)
   const { pageItems } = useItemsQuery()
+  const firstItem = pageItems?.[0]
+
+  useEffect(() => {
+    if (firstItem) dataFinderStore.send({ type: 'setItemRenderOptions', item: firstItem })
+  }, [firstItem])
+
   const { token, currentWorkspace, userInfo } = useContext(AuthenticationContext)
   const { isAuthenticated, getTokenType } = useAuthenticatedTileUrls()
 
@@ -69,6 +78,14 @@ export const Map = () => {
   const initialBounds = useSelector(dataFinderStore, (state) => state.context.initialBounds)
   const aoi = useSelector(dataFinderStore, (state) => state.context.aoi)
 
+  // The store outlives this component, so drop the map instance on unmount. Otherwise, coming
+  // back to the finder, initial bounds are applied to the removed map and then cleared.
+  useEffect(() => {
+    return () => {
+      dataFinderStore.send({ type: 'mapLoad', mapInstance: undefined })
+    }
+  }, [])
+
   // Apply permalink initial bounds when map is ready
   useEffect(() => {
     if (!mapInstance || !initialBounds) return
@@ -82,6 +99,42 @@ export const Map = () => {
     )
     dataFinderStore.send({ type: 'clearInitialBounds' })
   }, [mapInstance, initialBounds])
+
+  // Record tile errors against the pinned item or shown output whose source failed, unless its
+  // layer is drawing
+  useEffect(() => {
+    if (!mapInstance) return
+    const tracker = createTileErrorTracker({
+      report: (sourceId, message) => {
+        const key = tileErrorKeyFromSourceId(sourceId)
+        if (key) dataFinderStore.send({ type: 'setTileError', key, message })
+      },
+      clear: (sourceId) => {
+        const key = tileErrorKeyFromSourceId(sourceId)
+        if (key) dataFinderStore.send({ type: 'clearTileError', key })
+      },
+    })
+    const onError = (event: { error: unknown; sourceId?: string }) => {
+      if (tileErrorKeyFromSourceId(event.sourceId)) {
+        void tracker.tileFailed(event.sourceId!, event.error)
+      }
+    }
+    const onSourceData = (event: {
+      sourceId?: string
+      sourceDataType?: string
+      tile?: unknown
+    }) => {
+      if (!tileErrorKeyFromSourceId(event.sourceId)) return
+      if (event.sourceDataType === 'metadata') tracker.sourceAdded(event.sourceId!)
+      else if (event.tile) tracker.tileLoaded(event.sourceId!)
+    }
+    mapInstance.on('error', onError)
+    mapInstance.on('sourcedata', onSourceData)
+    return () => {
+      mapInstance.off('error', onError)
+      mapInstance.off('sourcedata', onSourceData)
+    }
+  }, [mapInstance])
 
   // Calculate AOI area from the feature
   const aoiArea = useMemo(() => {
@@ -277,6 +330,7 @@ export const Map = () => {
           onAreaChange={setRealTimeArea}
           onDrawingComplete={handleDrawingComplete}
         />
+        <RunOutputsLayer />
         <PinnedItemsLayer />
         <QueryItemsLayer queryItems={pageItems} />
         <HoveredItemLayer />

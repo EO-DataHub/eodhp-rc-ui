@@ -20,6 +20,8 @@ export interface FetchItemsParams {
   q?: string
   type?: 'workflow' | 'notebook'
   applicableCollections?: string
+  /** Only records with this keyword. The API matches it exactly. */
+  keywords?: string
 }
 
 export interface FetchItemsResult {
@@ -33,13 +35,14 @@ export async function fetchItems(params: FetchItemsParams = {}): Promise<FetchIt
     return { data: null, error: 'Catalogue API URL is not configured.' }
   }
 
-  const { page = 1, pageSize = 20, q, type, applicableCollections } = params
+  const { page = 1, pageSize = 20, q, type, applicableCollections, keywords } = params
   const searchParams = new URLSearchParams()
   searchParams.set('page', String(page))
   searchParams.set('page_size', String(pageSize))
   if (q) searchParams.set('q', q)
   if (type) searchParams.set('type', type)
   if (applicableCollections) searchParams.set('applicableCollections', applicableCollections)
+  if (keywords) searchParams.set('keywords', keywords)
 
   const url = `${baseUrl}/collections/${CATALOGUE_ID}/items?${searchParams.toString()}`
 

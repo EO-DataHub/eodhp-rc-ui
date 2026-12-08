@@ -6,12 +6,16 @@ import type { Item } from '@/types'
 import { convertDateToUTCString } from '@/library/dateUtils'
 import { MetadataSection } from './MetadataSection'
 import { useQuery } from '@tanstack/react-query'
-import { fetchItem } from '@/services/itemService'
+import { fetchItem, fetchItemByUrl } from '@/services/itemService'
 import { AdditionalResourcesSection } from './AdditionalResourcesSection'
 import { AssetSection } from './AssetSection'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
-import { extractWorkspaceFromCollection } from '@/library/catalogUtils'
+import {
+  extractWorkspaceFromCollection,
+  extractWorkspaceFromHref,
+  isPrivateItem,
+} from '@/library/catalogUtils'
 import { useSelector } from '@xstate/store/react'
 import dataFinderStore, { InfoPanelTab } from '@/pages/DataFinderPage/useFinderStore'
 import { SaveToSetDialog } from '@/components/SavedSets/SaveToSetDialog'
@@ -36,10 +40,20 @@ export const ItemInfoPanel: React.FC<ItemInfoPanelProps> = ({ item, isUserItem, 
     return url
   }, [item?.links])
 
-  // Determine if collection is a job collection
-  const isJobCollection = collection?.isJobCollection ?? false
-  // Extract workspace from collection for job collections
-  const collectionWorkspace = isJobCollection ? extractWorkspaceFromCollection(collection!) : null
+  // A pinned item can come from another collection than the one open in the finder, such as a
+  // workflow output pinned from the run panel, so its own collection decides first
+  const itemCollection = item?.collectionRef ?? collection
+  const isJobCollection = itemCollection?.isJobCollection ?? false
+  // A workflow output is read from its catalogue self link, which names its workspace. Its
+  // parent link can be the static job catalog on the workspace host instead.
+  const catalogueSelfHref = useMemo(() => {
+    const href = item?.links.find((link) => link.rel === 'self')?.href
+    return isJobCollection && href && extractWorkspaceFromHref(href) ? href : undefined
+  }, [item?.links, isJobCollection])
+  const collectionWorkspace = isJobCollection
+    ? (catalogueSelfHref ? extractWorkspaceFromHref(catalogueSelfHref) : null) ??
+      extractWorkspaceFromCollection(itemCollection!)
+    : null
   // Use collection workspace for job collections, otherwise use currentWorkspace
   const targetWorkspace = collectionWorkspace ?? currentWorkspace
 
@@ -54,22 +68,36 @@ export const ItemInfoPanel: React.FC<ItemInfoPanelProps> = ({ item, isUserItem, 
   // Always fetch the full item when viewing metadata (GET /items/{id} returns full properties)
   // POST search endpoint returns minimal properties for performance, but GET /items/{id} returns full
   const needsAuth = (isUserItem ?? false) || isJobCollection
+  const workspaceToken = needsAuth ? workspaceTokensData?.access : undefined
   const { data, isLoading, error } = useQuery({
-    queryKey: ['Items', item?.collection, item?.id, isUserItem, isJobCollection],
+    queryKey: [
+      'Items',
+      item?.collection,
+      item?.id,
+      isUserItem,
+      isJobCollection,
+      catalogueSelfHref ?? collectionUrl,
+    ],
     queryFn: () =>
-      fetchItem({
-        collectionUrl: collectionUrl,
-        itemId: item?.id,
-        workspaceToken: needsAuth ? workspaceTokensData?.access : undefined,
-      }),
+      catalogueSelfHref
+        ? fetchItemByUrl({ itemUrl: catalogueSelfHref, workspaceToken })
+        : fetchItem({ collectionUrl: collectionUrl, itemId: item?.id, workspaceToken }),
     refetchOnWindowFocus: false,
-    enabled: !!item && !!collectionUrl && (needsAuth ? !!workspaceTokensData : true),
+    enabled:
+      !!item &&
+      (!!catalogueSelfHref || !!collectionUrl) &&
+      (needsAuth ? !!workspaceTokensData : true),
   })
+
+  // A workflow output put on the map from the run panel holds the whole item, read from its
+  // results, so it is shown while the catalogue is read and if that fails. Items pinned from a
+  // search hold only some of their properties, so they have no runOutputKey.
+  const isWholeItem = !!item?.runOutputKey
 
   // Use fetched data if available, otherwise fallback to original item
   const dataResult = data ?? item
-  const isLoadingResult = isLoading
-  const errorResult = !!error && !data // Only show error if no fallback data available
+  const isLoadingResult = isLoading && !isWholeItem
+  const errorResult = !!error && !data && !isWholeItem // Only show error if no fallback data available
 
   const itemWithCollectionContext = useMemo(() => {
     if (!dataResult) return dataResult
@@ -105,7 +133,10 @@ export const ItemInfoPanel: React.FC<ItemInfoPanelProps> = ({ item, isUserItem, 
   const downloadWorkspace = downloadCollection
     ? extractWorkspaceFromCollection(downloadCollection)
     : null
-  const isPrivateItem = !!(item?.isUserCollection ?? isUserItem) || !!downloadWorkspace
+  const isPrivate = isPrivateItem({
+    isUserCollection: item?.isUserCollection ?? isUserItem,
+    collection: downloadCollection,
+  })
 
   const handleTabChange = (value: string) => {
     dataFinderStore.send({ type: 'setInfoPanelTab', tab: value as InfoPanelTab })
@@ -192,7 +223,7 @@ export const ItemInfoPanel: React.FC<ItemInfoPanelProps> = ({ item, isUserItem, 
                   <ItemDownloads
                     item={itemWithCollectionContext}
                     collection={downloadCollection}
-                    isPrivate={isPrivateItem}
+                    isPrivate={isPrivate}
                     workspace={downloadWorkspace ?? currentWorkspace}
                   />
                 ) : null}

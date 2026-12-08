@@ -6,14 +6,12 @@ import {
   Cross2Icon,
   DownloadIcon,
   DrawingPinIcon,
-  EyeOpenIcon,
-  EyeClosedIcon,
   InfoCircledIcon,
   ZoomInIcon,
   HamburgerMenuIcon,
   Share1Icon,
 } from '@radix-ui/react-icons'
-import { Flex, Text, Card, IconButton, Button, Tooltip, Slider } from '@radix-ui/themes'
+import { Flex, Text, Card, IconButton, Button, Tooltip } from '@radix-ui/themes'
 import { TiffViewer } from '@/components/TiffViewer/TiffViewer'
 import AuthenticatedThumbnail from './AuthenticatedThumbnail'
 import styles from './ItemCard.module.scss'
@@ -42,7 +40,8 @@ import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
 import { useAnalyticsActions } from '@/hooks/useGoogleAnalyticsActions'
 import { extractWorkspaceFromCollection } from '@/library/catalogUtils'
 import Legend from './Legend'
-import { supportsIntegrationTools } from '@/library/integrationTools'
+import { ActionButton, OpacitySlider, TileErrorText, VisibilityButton } from './MapControls'
+import { supportsIntegrationTools, processAppliesTo } from '@/library/integrationTools'
 import { isCollectionPurchasable } from '@/library/purchasabilityConfig'
 
 interface ItemCardProps {
@@ -93,60 +92,12 @@ const renderAdditionalFields = (item: Item, collectionId: string | null) => {
   })
 }
 
-const ActionButton = React.forwardRef<
-  HTMLButtonElement,
-  {
-    children: React.ReactNode
-    onClick: () => void
-    active?: boolean
-    disabled?: boolean
-    'aria-label'?: string
-  } & Pick<
-    React.ComponentPropsWithoutRef<'button'>,
-    'onFocus' | 'onBlur' | 'onPointerMove' | 'onPointerLeave' | 'onPointerDown' | 'onPointerEnter'
-  >
->(({ children, onClick, active, disabled, 'aria-label': ariaLabel, ...rest }, ref) => {
-  return (
-    <IconButton
-      ref={ref}
-      size="1"
-      radius="full"
-      variant="ghost"
-      className={`${styles.iconButton} ${active ? styles.active : ''}`}
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      {...rest}
-    >
-      {children}
-    </IconButton>
-  )
-})
-
-ActionButton.displayName = 'ActionButton'
-
-const OpacitySelector = ({ item }: { item: Item }) => {
-  return (
-    <Flex width="100%" gap="1" align="start" direction="column">
-      <Text size="1" className={styles.text}>
-        Opacity
-      </Text>
-      <Slider
-        min={0}
-        max={1}
-        step={0.1}
-        defaultValue={[item.mapRender?.opacity ?? 1]}
-        onValueChange={(value) =>
-          dataFinderStore.send({
-            type: 'changeItemOpacity',
-            item,
-            opacity: value[0],
-          })
-        }
-      />
-    </Flex>
-  )
-}
+const OpacitySelector = ({ item }: { item: Item }) => (
+  <OpacitySlider
+    defaultValue={item.mapRender?.opacity ?? 1}
+    onChange={(opacity) => dataFinderStore.send({ type: 'changeItemOpacity', item, opacity })}
+  />
+)
 
 const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
   const collection = useSelector(dataFinderStore, (state) => state.context.collection)
@@ -195,10 +146,24 @@ const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
     return isUserCollection
   }, [isUserCollection, item.isUserCollection])
 
+  const tileError = useSelector(dataFinderStore, ({ context }) =>
+    item.pinId ? context.tileErrors[item.pinId] : undefined,
+  )
   const queryFilter = useSelector(dataFinderStore, (state) => state.context.queryFilter)
+  const chosenProcess = useSelector(dataFinderStore, (state) => state.context.chosenProcess)
   const pinnedItems = useSelector(dataFinderStore, (state) => state.context.pinnedItems)
 
   const [itemRender, setItemRender] = useState(collectionRender)
+
+  // A chosen process for this item's dataset can run on it. Notebooks open the items Integration Tools supports.
+  const chosenProcessApplies = !!chosenProcess && processAppliesTo(chosenProcess, item.collection)
+  const runButtonVerb = !chosenProcessApplies
+    ? undefined
+    : chosenProcess.properties.type === 'workflow'
+      ? 'Run'
+      : chosenProcess.properties.type === 'notebook' && supportsIntegrationTools(item, itemRender)
+        ? 'Open in'
+        : undefined
 
   // Attach the currently displayed render so shared links for not-yet-pinned items keep their visualisation too.
   const shareItem = useMemo(
@@ -454,6 +419,19 @@ const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
           </Flex>
         )}
         <Legend item={item} />
+        {runButtonVerb && chosenProcess && (
+          <Flex justify="end" pt="2">
+            <Button
+              size="1"
+              variant="soft"
+              disabled={!isAuthenticated}
+              onClick={() => dataFinderStore.send({ type: 'openRunPanel', item })}
+            >
+              {runButtonVerb} {chosenProcess.properties.title}
+            </Button>
+          </Flex>
+        )}
+        {isPinnedCard && <TileErrorText message={tileError} />}
         {/* Pinned cards put the style name on its own line so the icons get the full width */}
         <Flex
           direction={isPinnedCard ? 'column' : 'row'}
@@ -511,14 +489,10 @@ const ItemCard = ({ item, type, dragHandle }: ItemCardProps) => {
             )}
             {isPinnedCard && (
               <>
-                <ActionButton
-                  active={item.mapRender?.visible}
-                  onClick={() => dataFinderStore.send({ type: 'toggleItemVisibility', item })}
-                >
-                  <Tooltip content="Toggle visibility">
-                    {item.mapRender?.visible ? <EyeOpenIcon /> : <EyeClosedIcon />}
-                  </Tooltip>
-                </ActionButton>
+                <VisibilityButton
+                  visible={!!item.mapRender?.visible}
+                  onToggle={() => dataFinderStore.send({ type: 'toggleItemVisibility', item })}
+                />
                 <ActionButton
                   active={displayOpacitySelector}
                   onClick={() => setOpacitySelectorVisible(!displayOpacitySelector)}
