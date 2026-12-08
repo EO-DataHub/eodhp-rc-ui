@@ -1252,6 +1252,60 @@
       }
     }
   },
+  "eocis-soil-moisture-africa": {
+    "renders": {
+      "smc_avail_top": {
+        "title": "Available soil moisture in top 1 m (kg m-2)",
+        "assets": ["reference_file"],
+        "colormap_name": "ylgnbu",
+        "variable": "smc_avail_top",
+        "reference": true,
+        "rescale": [[0, 200]]
+      },
+      "fsmc_gb": {
+        "title": "Soil moisture availability factor (beta)",
+        "assets": ["reference_file"],
+        "colormap_name": "rdylbu",
+        "variable": "fsmc_gb",
+        "reference": true,
+        "rescale": [[0, 1]]
+      },
+      "precip": {
+        "title": "Precipitation rate (kg m-2 s-1)",
+        "assets": ["reference_file"],
+        "colormap_name": "blues",
+        "variable": "precip",
+        "reference": true,
+        "nodata": 2.0000000400817547e20,
+        "rescale": [[0, 0.0003]]
+      },
+      "runoff": {
+        "title": "Runoff rate (kg m-2 s-1)",
+        "assets": ["reference_file"],
+        "colormap_name": "blues",
+        "variable": "runoff",
+        "reference": true,
+        "nodata": 2.0000000400817547e20,
+        "rescale": [[0, 0.0001]]
+      },
+      "fao_et0": {
+        "title": "Reference crop evapotranspiration, FAO Penman-Monteith (kg m-2 s-1)",
+        "assets": ["reference_file"],
+        "colormap_name": "ylorrd",
+        "variable": "fao_et0",
+        "reference": true,
+        "rescale": [[0, 0.00015]]
+      },
+      "fqw_gb": {
+        "title": "Surface moisture flux (kg m-2 s-1)",
+        "assets": ["reference_file"],
+        "colormap_name": "rdbu",
+        "variable": "fqw_gb",
+        "reference": true,
+        "rescale": [[-0.00005, 0.00005]]
+      }
+    }
+  },
   "eocis-aerosol-slstr-monthly-s3b": {
     "renders": {
       "AAOD550_mean": {
