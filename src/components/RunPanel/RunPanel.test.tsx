@@ -1464,6 +1464,7 @@ describe('Job view in the panel', () => {
           itemId,
           workflowId: 'ndvi',
           workflowTitle: 'NDVI',
+          workspace: 'my-ws',
           startedAt: job.created,
         })),
       })

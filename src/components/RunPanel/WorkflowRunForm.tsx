@@ -44,7 +44,7 @@ export const WorkflowRunForm: React.FC<{
     setId: runSetId,
     onSetIdChange: (setId) => dataFinderStore.send({ type: 'setRunSetId', setId }),
     // Jobs started here, including retries, are followed on the badge and the Workflow outputs tab
-    onJobsStarted: (started) => {
+    onJobsStarted: (started, workspace) => {
       const startedAt = new Date().toISOString()
       const jobs = started.flatMap(({ item, jobId }) =>
         jobId
@@ -54,6 +54,7 @@ export const WorkflowRunForm: React.FC<{
                 itemId: item.id,
                 workflowId: process.id,
                 workflowTitle: run.workflowTitle,
+                workspace,
                 startedAt,
               },
             ]
