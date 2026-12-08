@@ -44,7 +44,7 @@ export const WorkflowRunForm: React.FC<{
     setId: runSetId,
     onSetIdChange: (setId) => dataFinderStore.send({ type: 'setRunSetId', setId }),
     // Jobs started here, including retries, are followed on the badge and the Workflow outputs tab
-    onJobsStarted: (started) => {
+    onJobsStarted: (started, workspace) => {
       const startedAt = new Date().toISOString()
       const jobs = started.flatMap(({ item, jobId }) =>
         jobId
@@ -54,6 +54,7 @@ export const WorkflowRunForm: React.FC<{
                 itemId: item.id,
                 workflowId: process.id,
                 workflowTitle: run.workflowTitle,
+                workspace,
                 startedAt,
               },
             ]
@@ -88,6 +89,17 @@ export const WorkflowRunForm: React.FC<{
     setStartedFor({ runSource, runItem })
     setShowStarted(false)
     setStepId('source')
+  }
+
+  // The Workflow outputs tab shows only the chosen workspace's jobs, so a run started in another
+  // workspace is left, as Run again does
+  const [shownWorkspace, setShownWorkspace] = useState(run.workspace)
+  if (shownWorkspace !== run.workspace) {
+    setShownWorkspace(run.workspace)
+    if (showStarted) {
+      setShowStarted(false)
+      setStepId('source')
+    }
   }
 
   if (!run.detail) {

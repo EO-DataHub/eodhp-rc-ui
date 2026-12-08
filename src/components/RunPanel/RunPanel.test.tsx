@@ -46,7 +46,8 @@ import {
   summaryOf,
   workspaceCollection,
 } from '@/test-data/runWorkflowFanOut'
-import { signedInAuth, type ProviderOptions } from '@/test-data/runWorkflowRender'
+import { signedInAuth, withProviders, type ProviderOptions } from '@/test-data/runWorkflowRender'
+import { RunPanel } from './RunPanel'
 import {
   chooseProcess,
   currentRunStep,
@@ -1464,6 +1465,7 @@ describe('Job view in the panel', () => {
           itemId,
           workflowId: 'ndvi',
           workflowTitle: 'NDVI',
+          workspace: 'my-ws',
           startedAt: job.created,
         })),
       })
@@ -1763,6 +1765,38 @@ describe('Job view in the panel', () => {
     expect(await within(panel).findByRole('button', { name: /^back/i })).toBeInTheDocument()
     expect(panel).toHaveTextContent('S2A_ONE')
     expect(jobRowsIn(panel)).toHaveLength(0)
+  })
+
+  it('leaves the run started in a workspace once the user chooses another', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchCalledJobs).mockResolvedValue(
+      jobsResponse([listedJob('job-1', 'ndvi', 'running')]),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const inWorkspace = (currentWorkspace: string) =>
+      withProviders(
+        <>
+          {null}
+          <RunPanel />
+        </>,
+        { auth: signedInAuth({ currentWorkspace }), queryClient },
+      )
+    chooseProcess(ndviWorkflow)
+    openRunPanel({ source: 'item', item: fanOutItem('S2A_ONE') })
+    const { rerender } = await renderWithRunPanel(null, { queryClient })
+    const panel = await runPanel()
+    await goToRunStep(panel, 'Review')
+    await user.click(runWorkflowButton(panel))
+    await within(panel).findByRole('button', { name: 'View in Workflow outputs' })
+
+    rerender(inWorkspace('other-ws'))
+
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole('button', { name: 'View in Workflow outputs' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(await shownRunStep(panel)).toBe('Run on')
   })
 
   it('stays open on the job and shows its outputs when the 30-second refresh finds it finished', async () => {
