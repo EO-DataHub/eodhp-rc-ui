@@ -153,6 +153,14 @@ export const fetchItems = async ({
   return data.features as Item[]
 }
 
+/** Thrown by fetchItem when the catalogue has no item with the requested ID. */
+export class ItemNotFoundError extends Error {
+  constructor(itemId: string) {
+    super(`Item not found: ${itemId}`)
+    this.name = 'ItemNotFoundError'
+  }
+}
+
 export const fetchItemFromCollection = async ({
   catalogUrl,
   collectionId,
@@ -188,6 +196,10 @@ export const fetchItem = async ({
     method: 'GET',
     headers,
   })
+
+  if (response.status === 404) {
+    throw new ItemNotFoundError(itemId)
+  }
 
   if (!response.ok) {
     throw new Error('Failed to fetch Item')
