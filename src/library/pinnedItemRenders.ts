@@ -16,6 +16,14 @@ const workflowRunOf = (item: Item) => {
 }
 
 /**
+ * Whether `pin`, pinned from the finder, holds the workflow output `output`: the same item from
+ * the same run, in any render. The run panel counts such a pin as the output's pin, without
+ * changing it.
+ */
+export const isFinderPinOf = (pin: Item, output: Item) =>
+  !pin.runOutputKey && pin.id === output.id && workflowRunOf(pin) === workflowRunOf(output)
+
+/**
  * A pinned item's id: the item and the render it is shown with, and for a workflow output, the
  * run it came from.
  */

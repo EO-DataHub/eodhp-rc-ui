@@ -48,7 +48,8 @@ import {
   summaryOf,
   workspaceCollection,
 } from '@/test-data/runWorkflowFanOut'
-import { signedInAuth, type ProviderOptions } from '@/test-data/runWorkflowRender'
+import { signedInAuth, withProviders, type ProviderOptions } from '@/test-data/runWorkflowRender'
+import { RunPanel } from './RunPanel'
 import {
   chooseProcess,
   currentRunStep,
@@ -2074,6 +2075,36 @@ describe('Job view in the panel', () => {
     expect(within(row()).getByRole('button', { name: 'Show on map' })).toBeInTheDocument()
   })
 
+  it('counts an output pinned from the finder as pinned, without changing or unpinning it', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    const user = userEvent.setup()
+    const { row } = await listOlderJob(user)
+    const context = () => dataFinderStore.getSnapshot().context
+    // The same output, pinned from the job's results collection in the finder
+    await user.click(within(row()).getByRole('button', { name: 'Pin' }))
+    const { runOutputKey, ...finderItem } = context().pinnedItems[0]
+    act(() => {
+      dataFinderStore.send({ type: 'unpinOutputs', keys: [runOutputKey!] })
+      dataFinderStore.send({
+        type: 'addPinnedItem',
+        item: finderItem,
+        collectionRender: finderItem.render!,
+        isLicenseProprietary: false,
+        isUserCollection: false,
+        collectionName: 'NDVI results',
+      })
+    })
+    const finderPin = context().pinnedItems[0]
+
+    expect(row()).toHaveTextContent('Pinned. Change its order, style and opacity in Pinned items.')
+    expect(within(row()).queryByRole('button', { name: 'Pin' })).not.toBeInTheDocument()
+    expect(within(row()).queryByRole('button', { name: 'Unpin' })).not.toBeInTheDocument()
+
+    await user.click(within(row()).getByRole('button', { name: 'Zoom to on map' }))
+    expect(context().shownOutputs).toEqual([])
+    expect(context().pinnedItems).toEqual([finderPin])
+  })
+
   it('pins outputs that are not shown', async () => {
     act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
     const user = userEvent.setup()
@@ -2114,6 +2145,36 @@ describe('Job view in the panel', () => {
     expect(dataFinderStore.getSnapshot().context.shownOutputs).toHaveLength(1)
 
     await user.click(hideButton(panel))
+    const { shownOutputs, pinnedItems } = dataFinderStore.getSnapshot().context
+    expect(shownOutputs).toHaveLength(0)
+    expect(pinnedItems.map((item) => item.runOutputKey)).toEqual(['old-2/S2A_OUT_1'])
+  })
+
+  it('takes shown outputs off the map when the user changes workspace, and keeps pinned ones', async () => {
+    act(() => dataFinderStore.send({ type: 'clearAllPinnedItems' }))
+    vi.mocked(fetchJobsForWorkspace).mockResolvedValue(
+      jobsResponse([viewedJob('old-1', 'successful'), viewedJob('old-2', 'successful')]),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = userEvent.setup()
+    openRunPanel()
+    const { rerender } = await renderWithRunPanel(null, { queryClient })
+    const panel = await runPanel()
+    await user.click(outputsTab(panel))
+    await waitFor(() => expect(jobRowsIn(panel)).toHaveLength(2))
+    const rows = () => jobRowsIn(panel)
+
+    await user.click(await within(rows()[0]).findByRole('button', { name: 'Show on map' }))
+    expect(await within(rows()[1]).findByRole('button', { name: 'Pin' })).toBeEnabled()
+    await user.click(within(rows()[1]).getByRole('button', { name: 'Pin' }))
+    expect(dataFinderStore.getSnapshot().context.shownOutputs).toHaveLength(1)
+
+    rerender(
+      withProviders(<RunPanel />, {
+        queryClient,
+        auth: signedInAuth({ currentWorkspace: 'other-ws' }),
+      }),
+    )
     const { shownOutputs, pinnedItems } = dataFinderStore.getSnapshot().context
     expect(shownOutputs).toHaveLength(0)
     expect(pinnedItems.map((item) => item.runOutputKey)).toEqual(['old-2/S2A_OUT_1'])

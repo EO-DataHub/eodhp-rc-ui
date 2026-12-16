@@ -12,7 +12,7 @@ import {
 import { movePinnedItem, runOutputTileErrorKey } from '@/library/pinnedLayerOrder'
 import type { RunSource } from '@/hooks/useWorkflowRun'
 import type { VisitJob } from '@/library/runPanelJobs'
-import { getPinnedItemId, refreshPinnedItems } from '@/library/pinnedItemRenders'
+import { getPinnedItemId, isFinderPinOf, refreshPinnedItems } from '@/library/pinnedItemRenders'
 import { toMapItem } from '@/library/mapItem'
 import * as turf from '@turf/turf'
 
@@ -463,7 +463,8 @@ const dataFinderStore = createStore({
     },
     /**
      * Draws workflow outputs from the run panel, without pinning them. `items` are map items with
-     * a runOutputKey (see workflowOutputPin). Outputs already shown or pinned are left as they are.
+     * a runOutputKey (see workflowOutputPin). Outputs already shown or pinned, from the run panel
+     * or the finder, are left as they are.
      */
     showOutputs: (context, event: { items: Item[] }): typeof context => {
       const onMap = new Set(
@@ -471,6 +472,7 @@ const dataFinderStore = createStore({
       )
       const added = event.items.filter((item) => {
         if (!item.runOutputKey || onMap.has(item.runOutputKey)) return false
+        if (context.pinnedItems.some((pin) => isFinderPinOf(pin, item))) return false
         onMap.add(item.runOutputKey)
         return true
       })
@@ -514,12 +516,12 @@ const dataFinderStore = createStore({
     /**
      * Pins workflow outputs. A shown output moves to the pins with its render and map state;
      * others are pinned as given. Outputs already pinned are left as they are. An output pinned
-     * from the finder, in the same render, becomes this output's pin, so the run panel finds it.
+     * from the finder already has its pin, so it isn't pinned again and its finder pin isn't
+     * changed; a shown copy of it is taken off, and the pin draws it.
      */
     pinOutputs: (context, event: { items: Item[] }): typeof context => {
       const pinnedKeys = new Set(context.pinnedItems.map((item) => item.runOutputKey))
       const pinnedIds = new Set(context.pinnedItems.map((item) => item.pinId))
-      const adopted = new Map<string, string>()
       const moved: Item[] = []
       const pins: Item[] = []
       for (const item of event.items) {
@@ -529,31 +531,23 @@ const dataFinderStore = createStore({
         )
         const source = shown ?? item
         const pinId = getPinnedItemId(source, source.render!)
-        if (pinnedIds.has(pinId)) {
-          const finderPin = context.pinnedItems.find(
-            (pin) => pin.pinId === pinId && !pin.runOutputKey,
-          )
-          if (!finderPin || adopted.has(pinId)) continue
-          adopted.set(pinId, item.runOutputKey)
-        } else {
-          pins.push({ ...source, pinId })
-          pinnedIds.add(pinId)
-        }
+        const hasFinderPin = context.pinnedItems.some((pin) => isFinderPinOf(pin, item))
+        if (!hasFinderPin && pinnedIds.has(pinId)) continue
         if (shown) moved.push(shown)
         pinnedKeys.add(item.runOutputKey)
+        if (hasFinderPin) continue
+        pinnedIds.add(pinId)
+        pins.push({ ...source, pinId })
       }
-      if (pins.length === 0 && adopted.size === 0) return context
-      const withAdopted = context.pinnedItems.map((pin) => {
-        const runOutputKey = pin.pinId && !pin.runOutputKey ? adopted.get(pin.pinId) : undefined
-        return runOutputKey ? { ...pin, runOutputKey } : pin
-      })
+      if (pins.length === 0 && moved.length === 0) return context
       return {
         ...context,
-        pinnedItems: [...withAdopted, ...pins],
+        pinnedItems: [...context.pinnedItems, ...pins],
         shownOutputs: context.shownOutputs.filter((output) => !moved.includes(output)),
         tileErrors: withoutOutputTileErrors(context.tileErrors, moved),
       }
     },
+    /** Unpins outputs pinned from the run panel. Pins made in the finder are left alone. */
     unpinOutputs: (context, event: { keys: string[] }): typeof context => {
       const keys = new Set(event.keys)
       const removed = context.pinnedItems.filter((item) => keys.has(item.runOutputKey ?? ''))
@@ -772,6 +766,8 @@ const dataFinderStore = createStore({
       topPanel: 'run',
       ...(event.item && { runSource: 'item', runItem: event.item }),
     }),
+    /** Takes every shown output off the map, for example when the user changes workspace */
+    clearShownOutputs: (context) => withoutShownOutputs(context),
     // Shown outputs are controlled from the run panel only, so they go with it
     hideRunPanel: (context) => ({ ...withoutShownOutputs(context), isRunPanelOpen: false }),
     /** A press inside a panel brings it above the other */

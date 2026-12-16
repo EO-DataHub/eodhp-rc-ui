@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import * as turf from '@turf/turf'
 import { useSelector } from '@xstate/store/react'
 import { DrawingPinFilledIcon, DrawingPinIcon } from '@radix-ui/react-icons'
@@ -6,6 +6,7 @@ import { Button, Flex, Select, Text } from '@radix-ui/themes'
 import type { Item } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
 import { runOutputTileErrorKey } from '@/library/pinnedLayerOrder'
+import { isFinderPinOf } from '@/library/pinnedItemRenders'
 import {
   getWorkflowOutputRenders,
   runOutputKey,
@@ -64,11 +65,22 @@ export const OutputMapControls: React.FC<OutputMapControlsProps> = ({
     ({ context }) => context.shownOutputs.filter(isOurs),
     sameItems,
   )
+  // The outputs as pinned, with their catalogue self link, to find pins made in the finder
+  const outputs = useMemo(
+    () =>
+      items.map((item) => workflowOutputPin(item, resultsCollection, { apiOrigin, jobId }).mapItem),
+    [items, resultsCollection, apiOrigin, jobId],
+  )
   const pinned = useSelector(
     dataFinderStore,
-    ({ context }) => context.pinnedItems.filter(isOurs),
+    ({ context }) =>
+      context.pinnedItems.filter(
+        (pin) => isOurs(pin) || outputs.some((output) => isFinderPinOf(pin, output)),
+      ),
     sameItems,
   )
+  // Only pins made here are unpinned here; pins made in the finder are changed there
+  const ownPinned = pinned.filter(isOurs)
   const tileError = useSelector(dataFinderStore, ({ context }) =>
     [
       ...shown.map((output) => context.tileErrors[runOutputTileErrorKey(output.runOutputKey!)]),
@@ -146,7 +158,7 @@ export const OutputMapControls: React.FC<OutputMapControlsProps> = ({
             Pin
           </Button>
         )}
-        {pinned.length > 0 && (
+        {ownPinned.length > 0 && (
           <Button
             size="1"
             variant="soft"
@@ -154,7 +166,7 @@ export const OutputMapControls: React.FC<OutputMapControlsProps> = ({
             onClick={() =>
               dataFinderStore.send({
                 type: 'unpinOutputs',
-                keys: pinned.map((pin) => pin.runOutputKey!),
+                keys: ownPinned.map((pin) => pin.runOutputKey!),
               })
             }
           >

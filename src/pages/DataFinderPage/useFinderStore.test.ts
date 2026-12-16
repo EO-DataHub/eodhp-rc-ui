@@ -233,28 +233,65 @@ describe('dataFinderStore shown workflow outputs', () => {
     })
   })
 
-  it("takes over the finder's pin of the same output in the same render", () => {
-    const shownOutput = output('job-1/a')
-    const finderItem = { ...shownOutput, runOutputKey: undefined }
-    dataFinderStore.send({
-      type: 'addPinnedItem',
-      item: finderItem,
-      collectionRender: shownOutput.render!,
-      isLicenseProprietary: false,
-      isUserCollection: false,
-      collectionName: 'NDVI results',
+  describe('an output pinned from the finder', () => {
+    const selfLink = (run: string, id: string) => ({
+      rel: 'self',
+      href: `https://example.test/api/catalogue/stac/catalogs/user/catalogs/ws/processing-results/catalogs/ndvi/collections/${run}/items/${id}`,
+      type: 'application/geo+json',
     })
-    const finderPinId = context().pinnedItems[0].pinId
-    dataFinderStore.send({ type: 'showOutputs', items: [shownOutput] })
+    const runOutput = (key: string, run: string, renderId = 'rgb'): Item => {
+      const base = output(key, renderId)
+      return { ...base, links: [selfLink(run, base.id)] }
+    }
+    const pinFromFinder = (pinned: Item) =>
+      dataFinderStore.send({
+        type: 'addPinnedItem',
+        item: { ...pinned, runOutputKey: undefined },
+        collectionRender: pinned.render!,
+        isLicenseProprietary: false,
+        isUserCollection: false,
+        collectionName: 'NDVI results',
+      })
 
-    dataFinderStore.send({ type: 'pinOutputs', items: [output('job-1/a')] })
+    it('is not shown again, in any render', () => {
+      pinFromFinder(runOutput('job-1/a', 'run-1', 'mask'))
 
-    expect(context().shownOutputs).toEqual([])
-    expect(context().pinnedItems).toHaveLength(1)
-    expect(context().pinnedItems[0]).toMatchObject({ pinId: finderPinId, runOutputKey: 'job-1/a' })
+      dataFinderStore.send({ type: 'showOutputs', items: [runOutput('job-1/a', 'run-1')] })
 
-    dataFinderStore.send({ type: 'unpinOutputs', keys: ['job-1/a'] })
-    expect(context().pinnedItems).toEqual([])
+      expect(context().shownOutputs).toEqual([])
+    })
+
+    it('is shown when the finder pin is from another run', () => {
+      pinFromFinder(runOutput('job-1/a', 'run-1'))
+
+      dataFinderStore.send({ type: 'showOutputs', items: [runOutput('job-2/a', 'run-2')] })
+
+      expect(context().shownOutputs.map((shown) => shown.runOutputKey)).toEqual(['job-2/a'])
+    })
+
+    it('is not pinned again, and its finder pin is left as it is, with its own map state', () => {
+      dataFinderStore.send({ type: 'showOutputs', items: [runOutput('job-1/a', 'run-1')] })
+      pinFromFinder(runOutput('job-1/a', 'run-1'))
+      const finderPin = context().pinnedItems[0]
+      dataFinderStore.send({ type: 'toggleItemVisibility', item: finderPin })
+      const hiddenPin = context().pinnedItems[0]
+
+      dataFinderStore.send({ type: 'pinOutputs', items: [runOutput('job-1/a', 'run-1')] })
+
+      expect(context().shownOutputs).toEqual([])
+      expect(context().pinnedItems).toEqual([hiddenPin])
+      expect(hiddenPin.mapRender?.visible).toBe(false)
+      expect(hiddenPin.runOutputKey).toBeUndefined()
+    })
+
+    it('is not unpinned from the run panel', () => {
+      pinFromFinder(runOutput('job-1/a', 'run-1'))
+      dataFinderStore.send({ type: 'pinOutputs', items: [runOutput('job-1/a', 'run-1')] })
+
+      dataFinderStore.send({ type: 'unpinOutputs', keys: ['job-1/a'] })
+
+      expect(context().pinnedItems).toHaveLength(1)
+    })
   })
 
   it('unpins outputs by key', () => {
