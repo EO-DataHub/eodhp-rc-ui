@@ -19,28 +19,32 @@ const fetchProcesses = async (type: 'workflow' | 'notebook') => {
   return data?.items ?? []
 }
 
-const ProcessEntry = ({ process, onChoose }: { process: ProcessRecord; onChoose: () => void }) => (
-  <Card asChild variant="surface">
-    <button type="button" className={styles.processEntry} onClick={onChoose}>
-      <Flex as="span" direction="column" gap="1">
-        <Flex as="span" align="center" justify="between" gap="2">
-          <Text size="2" weight="bold">
-            {process.properties.title}
-          </Text>
-          <Flex as="span" gap="1" flexShrink="0">
-            <ProcessThemeBadge process={process} />
-            <ProcessTypeBadge process={process} />
+const ProcessEntry = ({ process, onChoose }: { process: ProcessRecord; onChoose: () => void }) => {
+  // The full description is on the run form. Records without a summary show it here instead
+  const blurb = process.properties.summary || process.properties.description
+  return (
+    <Card asChild variant="surface">
+      <button type="button" className={styles.processEntry} onClick={onChoose}>
+        <Flex as="span" direction="column" gap="1">
+          <Flex as="span" align="center" justify="between" gap="2">
+            <Text size="2" weight="bold">
+              {process.properties.title}
+            </Text>
+            <Flex as="span" gap="1" flexShrink="0">
+              <ProcessThemeBadge process={process} />
+              <ProcessTypeBadge process={process} />
+            </Flex>
           </Flex>
+          {blurb && (
+            <Text size="1" color="gray">
+              {blurb}
+            </Text>
+          )}
         </Flex>
-        {process.properties.description && (
-          <Text size="1" color="gray">
-            {process.properties.description}
-          </Text>
-        )}
-      </Flex>
-    </button>
-  </Card>
-)
+      </button>
+    </Card>
+  )
+}
 
 interface ProcessListProps {
   collection?: Collection

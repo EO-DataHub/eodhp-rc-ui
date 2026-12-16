@@ -28,6 +28,7 @@ import {
   ITEM_SELF_HREF,
   itemNotebook,
   itemWithoutLink,
+  legacyWorkflow,
   ndviWorkflow,
   stubBrowserGlobals,
 } from '@/test-data/runWorkflow'
@@ -293,9 +294,23 @@ describe('Run panel and process list', () => {
 
     const workflow = await processEntry(panel, 'NDVI')
     expect(workflow).toHaveTextContent(/workflow/i)
-    expect(workflow).toHaveTextContent('Calculates NDVI for one Sentinel-2 item.')
+    expect(workflow).toHaveTextContent('Maps vegetation health from one Sentinel-2 item.')
     expect(notebook).toHaveTextContent(/notebook/i)
     expect(notebook).toHaveTextContent('Explore NDVI for one item in Jupyter.')
+  })
+
+  it("lists each process's summary, not its full description, and the description when it has no summary", async () => {
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+
+    const withSummary = await processEntry(panel, 'NDVI')
+    expect(withSummary).toHaveTextContent(ndviWorkflow.properties.summary!)
+    expect(withSummary).not.toHaveTextContent(ndviWorkflow.properties.description!)
+
+    const withoutSummary = await processEntry(panel, 'Clip')
+    expect(legacyWorkflow.properties.summary).toBeUndefined()
+    expect(withoutSummary).toHaveTextContent(legacyWorkflow.properties.description!)
   })
 
   it('changes the list and its title when the dataset changes', async () => {
@@ -2435,6 +2450,38 @@ describe('Job view in the panel', () => {
     expect(await within(panel).findByRole('button', { name: /^back/i })).toBeInTheDocument()
     expect(panel).toHaveTextContent('S2A_ONE')
     expect(jobRowsIn(panel)).toHaveLength(0)
+  })
+
+  it('leaves the run started in a workspace once the user chooses another', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchCalledJobs).mockResolvedValue(
+      jobsResponse([listedJob('job-1', 'ndvi', 'running')]),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const inWorkspace = (currentWorkspace: string) =>
+      withProviders(
+        <>
+          {null}
+          <RunPanel />
+        </>,
+        { auth: signedInAuth({ currentWorkspace }), queryClient },
+      )
+    chooseProcess(ndviWorkflow)
+    openRunPanel({ source: 'item', item: fanOutItem('S2A_ONE') })
+    const { rerender } = await renderWithRunPanel(null, { queryClient })
+    const panel = await runPanel()
+    await goToRunStep(panel, 'Review')
+    await user.click(runWorkflowButton(panel))
+    await within(panel).findByRole('button', { name: 'View in Workflow outputs' })
+
+    rerender(inWorkspace('other-ws'))
+
+    await waitFor(() =>
+      expect(
+        within(panel).queryByRole('button', { name: 'View in Workflow outputs' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(await shownRunStep(panel)).toBe('Run on')
   })
 
   it('stays open on the job and shows its outputs when the 30-second refresh finds it finished', async () => {

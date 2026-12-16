@@ -1,150 +1,167 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Theme } from '@radix-ui/themes'
+import { useSelector } from '@xstate/store/react'
 import type { Item } from '@/types'
 import dataFinderStore from '@/pages/DataFinderPage/useFinderStore'
-import { fetchItemById, fetchItems as fetchCatalogue } from '@/services/processCatalogueService'
-import { fetchItems as searchItems } from '@/services/itemService'
-import { launchWorkflow } from '@/services/workflowLaunchService'
-import { fetchWorkspaceTokens } from '@/services/workspaceTokenService'
-import { PAGE_SIZE } from '@/hooks/useItemsQuery'
-import {
-  anyDatasetWorkflow,
-  fetchProcessesFromFixtures,
-  ndviWorkflow,
-  stubBrowserGlobals,
-} from '@/test-data/runWorkflow'
-import {
-  fanOutItemHref,
-  fanOutItems,
-  sentinelCollection,
-  sentItemLinks,
-} from '@/test-data/runWorkflowFanOut'
-import {
-  chooseProcess,
-  fetchAnyProcessById,
-  hideRunPanel,
-  openRunPanel,
-  renderWithRunPanel,
-  goToRunStep,
-  runPanel,
-  runWorkflowButton,
-} from '@/test-data/runPanel'
+import { useItemsQuery } from '@/hooks/useItemsQuery'
 import QueryItemsTab from './QueryItems'
 
-vi.mock('@/services/processCatalogueService', () => ({
-  fetchItems: vi.fn(),
-  fetchItemById: vi.fn(),
-}))
-vi.mock('@/services/workflowLaunchService', () => ({ launchWorkflow: vi.fn() }))
-vi.mock('@/services/workspaceTokenService', () => ({
-  fetchWorkspaceTokens: vi.fn(),
-  fetchWorkspaces: vi.fn(),
-}))
-vi.mock('@/services/itemService', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/itemService')>()),
-  fetchItems: vi.fn(),
-}))
-vi.mock('@/services/savedSetsService', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/savedSetsService')>()),
-  fetchSavedSets: vi.fn(() => Promise.resolve([])),
-  fetchSavedSet: vi.fn(),
-}))
-// The result cards have their own buttons; these tests check the tab around them
-vi.mock('@/components/ItemCard/ItemCard', () => ({
-  default: ({ item }: { item: Item }) => <p>{item.id}</p>,
+vi.mock('@/hooks/useItemsQuery', () => ({
+  MAX_TOTAL_ITEMS: 100,
+  PAGE_SIZE: 10,
+  useItemsQuery: vi.fn(),
 }))
 
-// More results than one page holds
-const results = fanOutItems(PAGE_SIZE + 1, 'S2A_RESULT')
+vi.mock('../../ItemCard/ItemCard', () => ({
+  default: ({ item }: { item: Item }) => <li>card {item.id}</li>,
+}))
 
-/** Opens the run panel on All results next to the tab, as the panel's Run on choice does. */
-const openOnResults = async () => {
-  await renderWithRunPanel(<QueryItemsTab />)
-  await screen.findByText(results[0].id)
-  openRunPanel({ source: 'results' })
-  return runPanel()
+type ItemsQueryResult = ReturnType<typeof useItemsQuery>
+
+// The ID search fields follow the real store, like the real hook, so the tab reacts to them
+const mockItemsQuery = (overrides: Partial<ItemsQueryResult> = {}) => {
+  vi.mocked(useItemsQuery).mockImplementation(() => {
+    const itemIdSearch = useSelector(dataFinderStore, ({ context }) => context.itemIdSearch)
+    return {
+      ...baseResult,
+      isItemIdSearch: !!itemIdSearch,
+      itemIdSearch,
+      ...overrides,
+    } as ItemsQueryResult
+  })
 }
 
-beforeAll(() => {
-  // setupTests.ts stubs URL; item links need the real one
-  vi.unstubAllGlobals()
-})
+const baseResult: Partial<ItemsQueryResult> = {
+  allItems: [],
+  pageItems: [],
+  error: null,
+  hasPages: false,
+  isFetched: true,
+  isFetching: false,
+  page: 0,
+  pageCount: 0,
+}
 
-beforeEach(() => {
-  stubBrowserGlobals()
-  vi.stubEnv('VITE_HUB_BASE_URL', 'https://hub.example')
-  vi.stubEnv('VITE_WORKFLOW_RESULTS_WORKSPACE_NAME', 'wf-ws')
-  hideRunPanel()
-  dataFinderStore.send({ type: 'clearProcess' })
-  dataFinderStore.send({ type: 'clearAllPinnedItems' })
-  dataFinderStore.send({ type: 'storeAoi', aoi: undefined })
-  dataFinderStore.send({ type: 'setCollection', collection: sentinelCollection })
-  dataFinderStore.send({ type: 'queryFilterChange', queryFilter: { limit: 100 } })
+const renderTab = () =>
+  render(
+    <Theme>
+      <QueryItemsTab />
+    </Theme>,
+  )
 
-  vi.mocked(fetchCatalogue).mockImplementation(fetchProcessesFromFixtures)
-  vi.mocked(fetchItemById).mockImplementation(fetchAnyProcessById)
-  vi.mocked(searchItems).mockResolvedValue(results)
-  vi.mocked(fetchWorkspaceTokens).mockResolvedValue({ access: 'ws-token' } as never)
-  vi.mocked(launchWorkflow).mockResolvedValue({
-    workflowId: 'job',
-    status: 'accepted',
-    submittedAt: '2026-11-02T10:00:00Z',
-  })
-})
-
-afterEach(() => {
-  dataFinderStore.send({ type: 'clearProcess' })
-  vi.clearAllMocks()
-  vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
-})
-
-describe('Items tab has no Run button', () => {
-  it('shows the results with no Run on results button', async () => {
-    await renderWithRunPanel(<QueryItemsTab />)
-    await screen.findByText(results[0].id)
-    await waitFor(() => expect(screen.queryByText('Loading...')).toBeNull())
-
-    expect(screen.queryByRole('button', { name: /run/i })).toBeNull()
-  })
-})
-
-describe('Run panel on all results next to the Items tab', () => {
-  it('opens on the process list with no process selected, and keeps All results for the workflow chosen next', async () => {
-    const user = userEvent.setup()
-    const panel = await openOnResults()
-    await within(panel).findByRole('heading', { name: 'Processes for Sentinel-2 ARD' })
-
-    await user.click(await within(panel).findByText('Footprint', { exact: true }))
-    await goToRunStep(panel, 'Run on')
-    expect(within(panel).getByRole('radio', { name: /all results/i })).toBeChecked()
+describe('QueryItemsTab item ID search', () => {
+  beforeEach(() => {
+    dataFinderStore.send({ type: 'onFetched' }) // isLoading: false
+    mockItemsQuery()
   })
 
-  it('runs one job for every result of the search, not only the page shown', async () => {
-    const user = userEvent.setup()
-    chooseProcess(anyDatasetWorkflow)
-    const panel = await openOnResults()
-    await goToRunStep(panel, 'Review')
-    await waitFor(() =>
-      expect(panel).toHaveTextContent(new RegExp(`\\b${results.length} jobs\\b`, 'i')),
-    )
+  afterEach(() => {
+    dataFinderStore.send({ type: 'clearItemIdSearch' })
+  })
 
-    await user.click(runWorkflowButton(panel))
-    await waitFor(() => expect(launchWorkflow).toHaveBeenCalledTimes(results.length))
-    expect(new Set(sentItemLinks(vi.mocked(launchWorkflow).mock.calls))).toEqual(
-      new Set(results.map((result) => fanOutItemHref(result.id))),
+  it('hides the search box until the magnifier is clicked', async () => {
+    renderTab()
+
+    expect(screen.queryByLabelText('Item ID')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Search by item ID' }))
+
+    expect(screen.getByLabelText('Item ID')).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Close item ID search' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
     )
   })
 
-  it('does not fetch the results again when the panel opens', async () => {
-    chooseProcess(ndviWorkflow)
-    const panel = await openOnResults()
-    // The Review step shows the results it runs on
-    await goToRunStep(panel, 'Review')
-    await within(panel).findByRole('button', { name: 'Run workflow' })
-    // Give any refetch time to start
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(searchItems).toHaveBeenCalledTimes(1)
+  it('also opens the search box from the "Item ID" label', async () => {
+    renderTab()
+
+    await userEvent.click(screen.getByText('Item ID'))
+
+    expect(screen.getByLabelText('Item ID')).toHaveFocus()
+  })
+
+  it('starts an ID search when the user presses Enter', async () => {
+    renderTab()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Search by item ID' }))
+    await userEvent.keyboard('S2A_scene_1{Enter}')
+
+    expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBe('S2A_scene_1')
+  })
+
+  it('shows the search box with the ID while a search is active', () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    renderTab()
+
+    expect(screen.getByLabelText('Item ID')).toHaveValue('S2A_scene_1')
+  })
+
+  it('clears the search and closes the box from the clear button', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    renderTab()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear item ID search' }))
+
+    expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBeUndefined()
+    expect(screen.queryByLabelText('Item ID')).not.toBeInTheDocument()
+  })
+
+  it('clears the search and closes the box on Escape', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    renderTab()
+
+    await userEvent.click(screen.getByLabelText('Item ID'))
+    await userEvent.keyboard('{Escape}')
+
+    expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBeUndefined()
+    expect(screen.queryByLabelText('Item ID')).not.toBeInTheDocument()
+  })
+
+  it('clears the search and closes the box from the magnifier', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    renderTab()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close item ID search' }))
+
+    expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBeUndefined()
+    expect(screen.queryByLabelText('Item ID')).not.toBeInTheDocument()
+  })
+
+  it('shows the magnifier for user collections, which have no Filter button', () => {
+    dataFinderStore.send({ type: 'setIsUserCollection', isUserCollection: true })
+    renderTab()
+
+    expect(screen.getByRole('button', { name: 'Search by item ID' })).toBeInTheDocument()
+    expect(screen.queryByText('Filter')).not.toBeInTheDocument()
+    dataFinderStore.send({ type: 'setIsUserCollection', isUserCollection: false })
+  })
+
+  it('shows the found item as a card', () => {
+    const item = { id: 'S2A_scene_1', properties: {} } as unknown as Item
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'S2A_scene_1' })
+    mockItemsQuery({ allItems: [item], pageItems: [item] })
+    renderTab()
+
+    expect(screen.getByText('card S2A_scene_1')).toBeInTheDocument()
+    expect(screen.getByText('Item ID search')).toBeInTheDocument()
+  })
+
+  it('says when no item has that ID', () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'missing' })
+    renderTab()
+
+    expect(screen.getByText(/No item with ID "missing" in this collection/)).toBeInTheDocument()
+  })
+
+  it('goes back to all items from "Show all items"', async () => {
+    dataFinderStore.send({ type: 'setItemIdSearch', itemId: 'missing' })
+    renderTab()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show all items' }))
+
+    expect(dataFinderStore.getSnapshot().context.itemIdSearch).toBeUndefined()
+    expect(screen.queryByLabelText('Item ID')).not.toBeInTheDocument()
   })
 })

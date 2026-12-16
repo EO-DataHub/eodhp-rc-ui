@@ -53,6 +53,7 @@ const workflowRecord = (id: string, properties: Partial<Properties>): ProcessDet
 /** A workflow whose inputs carry Hub types, plus one input the user fills in. */
 export const ndviWorkflow = workflowRecord('ndvi', {
   title: 'NDVI',
+  summary: 'Maps vegetation health from one Sentinel-2 item.',
   description: 'Calculates NDVI for one Sentinel-2 item.',
   keywords: ['vegetation', 'ndvi'],
   applicableCollections: ['sentinel2_ard'],

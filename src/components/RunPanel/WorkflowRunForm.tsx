@@ -91,6 +91,17 @@ export const WorkflowRunForm: React.FC<{
     setStepId('source')
   }
 
+  // The Workflow outputs tab shows only the chosen workspace's jobs, so a run started in another
+  // workspace is left, as Run again does
+  const [shownWorkspace, setShownWorkspace] = useState(run.workspace)
+  if (shownWorkspace !== run.workspace) {
+    setShownWorkspace(run.workspace)
+    if (showStarted) {
+      setShowStarted(false)
+      setStepId('source')
+    }
+  }
+
   if (!run.detail) {
     // The About step needs the detail, so the listed description shows until it loads
     const listedDescription = process.properties.description && (
