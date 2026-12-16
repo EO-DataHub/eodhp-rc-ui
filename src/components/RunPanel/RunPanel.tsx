@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { Box, Button, Flex, Heading, IconButton, Tabs, Text } from '@radix-ui/themes'
 import { ArrowLeftIcon, Cross1Icon, MixerHorizontalIcon } from '@radix-ui/react-icons'
 import { useSelector } from '@xstate/store/react'
@@ -11,7 +11,8 @@ import { WorkflowOutputsTab } from './WorkflowOutputsTab'
 import { NotebookLaunchForm } from './NotebookLaunchForm'
 import { ProcessTypeBadge } from './ProcessTypeBadge'
 import { runPanelBadgeText } from './runPanelText'
-import { processRunsOnOpenDataset } from '@/library/integrationTools'
+import { processAppliesTo, processRunsOnOpenDataset } from '@/library/integrationTools'
+import { AuthenticationContext } from '@/context/AuthenticationContext'
 import styles from './RunPanel.module.scss'
 
 const ChosenProcess = ({
@@ -62,7 +63,11 @@ export const RunPanel: React.FC = () => {
   const collection = useSelector(dataFinderStore, (state) => state.context.collection)
   const runSource = useSelector(dataFinderStore, (state) => state.context.runSource)
   const runItem = useSelector(dataFinderStore, (state) => state.context.runItem)
-  const pinnedCount = useSelector(dataFinderStore, (state) => state.context.pinnedItems.length)
+  const pinnedItems = useSelector(dataFinderStore, (state) => state.context.pinnedItems)
+  // The pinned items a run would use: those from datasets the chosen process runs on
+  const pinnedCount = chosenProcess
+    ? pinnedItems.filter((pinned) => processAppliesTo(chosenProcess, pinned.collection)).length
+    : pinnedItems.length
   const [tab, setTab] = useState<PanelTab>('processes')
 
   const { sharedQuery, userQuery, allJobs, sharedJobs, visitJobs } = useRunPanelJobs(
@@ -76,6 +81,16 @@ export const RunPanel: React.FC = () => {
     void userQuery.refetch()
     void sharedQuery.refetch()
   }
+
+  // Outputs shown from another workspace's jobs lose their rows, and so their controls, when the
+  // user changes workspace, so they go too
+  const { currentWorkspace } = useContext(AuthenticationContext)
+  const shownWorkspaceRef = useRef(currentWorkspace)
+  useEffect(() => {
+    if (shownWorkspaceRef.current === currentWorkspace) return
+    shownWorkspaceRef.current = currentWorkspace
+    dataFinderStore.send({ type: 'clearShownOutputs' })
+  }, [currentWorkspace])
 
   // The selected process, what it runs on and the jobs of this visit are forgotten on leaving the Data Finder
   useEffect(() => () => dataFinderStore.send({ type: 'resetRunPanel' }), [])

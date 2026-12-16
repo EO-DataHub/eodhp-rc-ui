@@ -2,12 +2,14 @@ import React, { useState } from 'react'
 import { Badge, Box, Button, Flex, Heading, Text } from '@radix-ui/themes'
 import { ArrowLeftIcon } from '@radix-ui/react-icons'
 import type { Item, WorkflowJob } from '@/types'
-import { useWorkflowJobDetails } from '@/hooks/useWorkflowJobDetails'
+import { jobInputText, workflowOutputName } from '@/library/workflowOutputPin'
+import { useJobOutputs } from '@/hooks/useJobOutputs'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import { Callout } from '@/components/Callout/Callout'
 import { JobDetailsModal } from '@/components/JobDetailsModal/JobDetailsModal'
 import type { JobRow } from '@/library/runPanelJobs'
 import { itemAssets, runTimeText } from '@/library/jobOutputs'
+import { OutputMapControls } from './OutputMapControls'
 import styles from './RunPanel.module.scss'
 
 const STATUS_COLORS: Record<WorkflowJob['status'], 'blue' | 'green' | 'red' | 'gray'> = {
@@ -53,10 +55,10 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
   onBack,
 }) => {
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const details = useWorkflowJobDetails({
-    job: job?.status === 'successful' ? job : null,
-    allItems: true,
-  })
+  const jobOutputs = useJobOutputs(job)
+  const { details } = jobOutputs
+  const inputText = jobInputText(row.itemId ? [row.itemId] : jobOutputs.sourceItemIds)
+  const nameFor = (item: Item) => workflowOutputName(row.workflowTitle, item, row.itemId)
 
   const outputs = () => {
     if (job?.status === 'dismissed') {
@@ -77,29 +79,36 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
     if (job.status === 'failed') {
       return <Callout type="error" message={job.message || 'The job failed.'} />
     }
-    const error =
-      details.workspaceTokenError ??
-      details.resultsError ??
-      details.itemsError ??
-      details.assetError
+    const error = jobOutputs.error ?? details.assetError
     const { resultItems } = details
-    const isLoading =
-      details.isLoadingWorkspaceToken || details.isLoadingResults || details.isLoadingItems
     const noOutputs =
       !details.resultsLink ||
       details.resultsBlockedByWorkspaceContext ||
       (details.resultsData !== undefined && !details.firstItemLink)
+    const mapControls = (item: Item) =>
+      item.geometry ? (
+        <OutputMapControls
+          items={[item]}
+          resultsCollection={details.resultsData}
+          apiOrigin={jobOutputs.apiOrigin}
+          jobId={row.id}
+          nameFor={nameFor}
+        />
+      ) : null
     return (
       <Flex direction="column" gap="3">
         {error instanceof Error && <Callout type="error" message={error.message} />}
-        {isLoading && <LoadingIndicator size="2" />}
-        {!isLoading && !error && noOutputs && (
+        {jobOutputs.isLoading && <LoadingIndicator size="2" />}
+        {!jobOutputs.isLoading && !error && noOutputs && (
           <Text size="2" color="gray">
             No outputs
           </Text>
         )}
         {resultItems.length === 1 && (
-          <AssetList item={resultItems[0]} onDownload={details.handleDownloadAsset} />
+          <>
+            {mapControls(resultItems[0])}
+            <AssetList item={resultItems[0]} onDownload={details.handleDownloadAsset} />
+          </>
         )}
         {resultItems.length > 1 &&
           resultItems.map((item) => (
@@ -107,6 +116,7 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
               <Heading as="h4" size="2" className={styles.jobItem}>
                 {item.id}
               </Heading>
+              {mapControls(item)}
               <AssetList item={item} onDownload={details.handleDownloadAsset} />
             </Flex>
           ))}
@@ -129,9 +139,9 @@ export const JobView: React.FC<{ row: JobRow; job?: WorkflowJob; onBack: () => v
           </Heading>
           <JobStatus status={row.status} />
         </Flex>
-        {row.itemId && (
+        {inputText && (
           <Text size="1" className={styles.jobItem}>
-            {row.itemId}
+            {inputText}
           </Text>
         )}
         <Text size="1" color="gray">
