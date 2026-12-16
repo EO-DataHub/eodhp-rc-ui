@@ -1,5 +1,5 @@
-import { useContext, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { useWorkspaceToken } from '@/hooks/useWorkspaceToken'
 import { fetchJobResults, fetchJobLog } from '@/services/workflowJobService'
@@ -10,6 +10,8 @@ import type { WorkflowJob, JobLink, Item } from '@/types'
 interface UseWorkflowJobDetailsParams {
   job: WorkflowJob | null
   workspaceName?: string
+  /** Fetch every result item, not only the first. */
+  allItems?: boolean
 }
 
 interface JobResultsCollection {
@@ -32,7 +34,11 @@ const isJobResultsCollection = (value: unknown): value is JobResultsCollection =
   return Array.isArray(v.links)
 }
 
-export const useWorkflowJobDetails = ({ job, workspaceName }: UseWorkflowJobDetailsParams) => {
+export const useWorkflowJobDetails = ({
+  job,
+  workspaceName,
+  allItems = false,
+}: UseWorkflowJobDetailsParams) => {
   const { token, currentWorkspace, userInfo } = useContext(AuthenticationContext)
 
   const effectiveWorkspace = workspaceName ?? currentWorkspace ?? ''
@@ -64,7 +70,9 @@ export const useWorkflowJobDetails = ({ job, workspaceName }: UseWorkflowJobDeta
     isLoading: isLoadingResults,
     error: resultsError,
   } = useQuery({
-    queryKey: ['WorkflowJobResults', job?.id, resultsLink?.href, workspaceTokens?.access],
+    // Not keyed by the token: a new workspace token, fetched whenever another part of the page
+    // asks for one, must not read every job's results again
+    queryKey: ['WorkflowJobResults', job?.id, resultsLink?.href],
     queryFn: () => fetchJobResults(resultsLink!.href, workspaceTokens!.access),
     enabled: !!job && !!resultsLink?.href && !!workspaceTokens?.access,
   })
@@ -88,23 +96,42 @@ export const useWorkflowJobDetails = ({ job, workspaceName }: UseWorkflowJobDeta
 
   const firstItemLink = itemLinks[0] ?? null
 
-  const {
-    data: resultItem,
-    isLoading: isLoadingItem,
-    error: itemError,
-  } = useQuery<Item>({
-    queryKey: ['WorkflowJobResultItem', job?.id, firstItemLink?.href, workspaceTokens?.access],
-    queryFn: () => {
-      if (!firstItemLink?.href || !workspaceTokens?.access) {
-        throw new Error('Missing result item link or workspace token.')
-      }
-      return fetchItemByUrl({
-        itemUrl: firstItemLink.href,
-        workspaceToken: workspaceTokens.access,
-      })
-    },
-    enabled: !!job && !!firstItemLink?.href && !!workspaceTokens?.access,
+  const itemQueries = useQueries({
+    queries: (allItems ? itemLinks : itemLinks.slice(0, 1)).map((link) => ({
+      queryKey: ['WorkflowJobResultItem', job?.id, link.href],
+      queryFn: (): Promise<Item> => {
+        if (!workspaceTokens?.access) throw new Error('Missing workspace token.')
+        return fetchItemByUrl({ itemUrl: link.href, workspaceToken: workspaceTokens.access })
+      },
+      enabled: !!job && !!workspaceTokens?.access,
+    })),
   })
+
+  // The reads are not keyed by the token, so when a new token arrives, read again those that
+  // failed, for example with an expired token
+  const queryClient = useQueryClient()
+  const access = workspaceTokens?.access
+  const previousAccess = useRef(access)
+  const jobId = job?.id
+  useEffect(() => {
+    const hadToken = !!previousAccess.current
+    if (previousAccess.current === access) return
+    previousAccess.current = access
+    if (!hadToken || !access || !jobId) return
+    void queryClient.refetchQueries({
+      predicate: (query) =>
+        query.state.status === 'error' &&
+        ['WorkflowJobResults', 'WorkflowJobResultItem'].includes(query.queryKey[0] as string) &&
+        query.queryKey[1] === jobId,
+    })
+  }, [access, jobId, queryClient])
+
+  const resultItem = itemQueries[0]?.data
+  const isLoadingItem = itemQueries[0]?.isLoading ?? false
+  const itemError = itemQueries[0]?.error ?? null
+  const resultItems = itemQueries.flatMap((query) => (query.data ? [query.data] : []))
+  const isLoadingItems = itemQueries.some((query) => query.isLoading)
+  const itemsError = itemQueries.find((query) => query.error)?.error ?? null
 
   const handleViewLog = async (link: JobLink) => {
     if (!workspaceTokens?.access) return
@@ -127,8 +154,9 @@ export const useWorkflowJobDetails = ({ job, workspaceName }: UseWorkflowJobDeta
     }
   }
 
-  const handleDownloadAsset = async (href: string) => {
-    if (!workspaceTokens?.access) return
+  /** Downloads an asset, and resolves to whether it did, so a caller can report a failure itself. */
+  const handleDownloadAsset = async (href: string): Promise<boolean> => {
+    if (!workspaceTokens?.access) return false
 
     setAssetError(null)
 
@@ -160,12 +188,14 @@ export const useWorkflowJobDetails = ({ job, workspaceName }: UseWorkflowJobDeta
       anchor.click()
       document.body.removeChild(anchor)
       URL.revokeObjectURL(objectUrl)
+      return true
     } catch (error) {
       if (error instanceof Error) {
         setAssetError(error)
       } else {
         setAssetError(new Error('Failed to download asset'))
       }
+      return false
     }
   }
 
@@ -183,6 +213,10 @@ export const useWorkflowJobDetails = ({ job, workspaceName }: UseWorkflowJobDeta
     resultItem,
     isLoadingItem,
     itemError,
+    // every result item, when allItems is set
+    resultItems,
+    isLoadingItems,
+    itemsError,
     // logs
     logLinks,
     selectedLog,

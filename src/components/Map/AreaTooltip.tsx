@@ -1,4 +1,5 @@
 import { Text } from '@radix-ui/themes'
+import { formatArea } from '@/library/geoUtils'
 import styles from './AreaTooltip.module.scss'
 
 interface AreaTooltipProps {
@@ -6,18 +7,6 @@ interface AreaTooltipProps {
   position: { x: number; y: number } | null
   visible: boolean
   isDrawing?: boolean
-}
-
-/**
- * Formats area value with appropriate precision:
- * - 2 decimal places for areas < 1 km²
- * - 0 decimal places for areas ≥ 1 km²
- */
-function formatArea(area: number): string {
-  if (area < 1) {
-    return `${area.toFixed(2)} km²`
-  }
-  return `${Math.round(area)} km²`
 }
 
 export const AreaTooltip = ({ area, position, visible, isDrawing = false }: AreaTooltipProps) => {

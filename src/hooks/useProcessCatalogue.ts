@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { ProcessRecord } from '@/types'
 import { fetchItems } from '@/services/processCatalogueService'
+import { PROCESS_THEMES } from '@/library/processThemes'
 
 const DEFAULT_PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 400
@@ -18,11 +19,14 @@ export interface UseProcessCatalogueResult {
   searchInput: string
   typeFilter: TypeFilter
   collectionFilter: string | null
+  /** The chosen theme's tag, or null for all themes. */
+  themeFilter: string | null
   isLoading: boolean
   error: string | null
   setSearchQuery: (q: string) => void
   setTypeFilter: (t: TypeFilter) => void
   setCollectionFilter: (c: string | null) => void
+  setThemeFilter: (theme: string | null) => void
   setPage: (p: number) => void
   clearAllFilters: () => void
   retry: () => void
@@ -30,7 +34,13 @@ export interface UseProcessCatalogueResult {
 
 function updateSearchParams(
   setSearchParams: (params: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams)) => void,
-  updates: { page?: number; q?: string; type?: string; collection?: string | null },
+  updates: {
+    page?: number
+    q?: string
+    type?: string
+    collection?: string | null
+    theme?: string | null
+  },
 ): void {
   setSearchParams((prev) => {
     const next = new URLSearchParams(prev)
@@ -40,6 +50,8 @@ function updateSearchParams(
       updates.type && updates.type !== 'all' ? next.set('type', updates.type) : next.delete('type')
     if (updates.collection !== undefined)
       updates.collection ? next.set('collection', updates.collection) : next.delete('collection')
+    if (updates.theme !== undefined)
+      updates.theme ? next.set('theme', updates.theme) : next.delete('theme')
     return next
   })
 }
@@ -57,6 +69,7 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
   const [searchInput, setSearchInput] = useState('')
   const [typeFilter, setTypeFilterState] = useState<TypeFilter>('all')
   const [collectionFilter, setCollectionFilterState] = useState<string | null>(null)
+  const [themeFilter, setThemeFilterState] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -68,6 +81,7 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
     const q = searchParams.get('q') ?? ''
     const t = (searchParams.get('type') ?? 'all') as TypeFilter
     const c = searchParams.get('collection') ?? null
+    const theme = searchParams.get('theme')
 
     if (p) {
       const pNum = parseInt(p, 10)
@@ -77,6 +91,7 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
     setSearchInput(q)
     if (t === 'workflow' || t === 'notebook') setTypeFilterState(t)
     setCollectionFilterState(c && c.trim() !== '' ? c : null)
+    if (PROCESS_THEMES.some(({ tag }) => tag === theme)) setThemeFilterState(theme)
   }, [searchParams])
 
   // Debounced search: searchInput -> searchQuery after delay
@@ -125,6 +140,15 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
     [setSearchParams],
   )
 
+  const setThemeFilter = useCallback(
+    (theme: string | null) => {
+      setThemeFilterState(theme)
+      setPageState(1)
+      updateSearchParams(setSearchParams, { theme, page: 1 })
+    },
+    [setSearchParams],
+  )
+
   // Sync searchQuery to URL when debounced value changes
   useEffect(() => {
     setSearchParams(
@@ -150,6 +174,7 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
       q: searchQuery || undefined,
       type: typeParam,
       applicableCollections: collectionFilter ?? undefined,
+      keywords: themeFilter ?? undefined,
     })
 
     setIsLoading(false)
@@ -167,7 +192,7 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
       setTotalItems(data.total_items)
       setTotalPages(Math.max(1, data.total_pages))
     }
-  }, [page, pageSize, searchQuery, typeFilter, collectionFilter])
+  }, [page, pageSize, searchQuery, typeFilter, collectionFilter, themeFilter])
 
   useEffect(() => {
     void loadItems()
@@ -178,6 +203,7 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
     setSearchQueryState('')
     setTypeFilterState('all')
     setCollectionFilterState(null)
+    setThemeFilterState(null)
     setPageState(1)
     setSearchParams(new URLSearchParams(), { replace: true })
   }, [setSearchParams])
@@ -203,11 +229,13 @@ export function useProcessCatalogue(): UseProcessCatalogueResult {
     searchInput,
     typeFilter,
     collectionFilter,
+    themeFilter,
     isLoading,
     error,
     setSearchQuery,
     setTypeFilter,
     setCollectionFilter,
+    setThemeFilter,
     setPage,
     clearAllFilters,
     retry,

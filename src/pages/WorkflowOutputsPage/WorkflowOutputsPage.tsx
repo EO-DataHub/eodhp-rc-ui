@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useContext, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Flex, Text, Box, Table, Select, Button } from '@radix-ui/themes'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
@@ -25,12 +25,19 @@ import { JobDetailsModal } from '@/components/JobDetailsModal/JobDetailsModal'
 import { PageHeading } from '@/components/PageHeading/PageHeading'
 import styles from '../MyDataPage/MyDataPage.module.scss'
 
+/** Shown as the workspace of a called job whose links do not name the workspace it ran in */
+const UNKNOWN_JOB_WORKSPACE = 'Unknown'
+
 export const WorkflowOutputsPage: React.FC = () => {
   const { workspace: workspaceParam, jobId: jobIdParam } = useParams<{
     workspace?: string
     jobId?: string
   }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // The workspace an opened job ran in, when it is not the listed workspace: jobs started on
+  // shared workflows run in the workflow's own workspace
+  const jobWorkspaceParam = searchParams.get('jobWorkspace') ?? ''
   const { token, currentWorkspace, userInfo } = useContext(AuthenticationContext)
   const [selectedStatus, setSelectedStatus] = useState<'all' | 'successful' | 'failed' | 'running'>(
     'all',
@@ -92,6 +99,9 @@ export const WorkflowOutputsPage: React.FC = () => {
     queryFn: ({ pageParam }) => fetchCalledJobs(workflowWorkspace, token ?? '', pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => getNextCalledJobsAfter(lastPage.links),
+    // The page waits for this list before showing any jobs, so give up after one retry rather
+    // than the default three, which hold the user's own jobs back for about 7 s
+    retry: 1,
     refetchOnWindowFocus: false,
     enabled: queriesEnabled,
   })
@@ -109,7 +119,10 @@ export const WorkflowOutputsPage: React.FC = () => {
   const calledJobs = useMemo(
     () =>
       (calledJobsPages?.pages ?? []).flatMap((page) =>
-        page.jobs.map((job) => ({ ...job, workspace: getJobWorkspaceFromLinks(job) ?? 'Unknown' })),
+        page.jobs.map((job) => ({
+          ...job,
+          workspace: getJobWorkspaceFromLinks(job) ?? UNKNOWN_JOB_WORKSPACE,
+        })),
       ),
     [calledJobsPages],
   )
@@ -147,13 +160,17 @@ export const WorkflowOutputsPage: React.FC = () => {
     ? loadedJobs.find((j) => j.id === jobIdParam || j.jobID === jobIdParam)
     : undefined
 
-  // A job linked from elsewhere may be older than the jobs loaded so far, so fetch it on its own.
-  // Links name this workspace, but jobs started on shared workflows ran in the shared results
-  // workspace, so look there next.
+  // A job linked from elsewhere may be older than the jobs loaded so far, so fetch it on its own,
+  // from the workspace the link says it ran in. Links made before that was in the address name
+  // only this workspace; for those, look in the shared results workspace next.
   const { data: fetchedJobFromUrl } = useQuery<WorkflowJob>({
-    queryKey: ['WorkflowJob', workflowWorkspace, jobIdParam, userInfo?.sub],
+    queryKey: ['WorkflowJob', workflowWorkspace, jobIdParam, jobWorkspaceParam, userInfo?.sub],
     queryFn: async () => {
       const workspaceTokens = await fetchWorkspaceTokens(workflowWorkspace, token ?? '')
+      if (jobWorkspaceParam) {
+        const job = await fetchJobById(jobWorkspaceParam, jobIdParam ?? '', workspaceTokens.access)
+        return { ...job, workspace: jobWorkspaceParam }
+      }
       try {
         const job = await fetchJobById(workflowWorkspace, jobIdParam ?? '', workspaceTokens.access)
         return { ...job, workspace: workflowWorkspace }
@@ -308,8 +325,19 @@ export const WorkflowOutputsPage: React.FC = () => {
                             setSelectedJob(job)
                             setIsJobModalOpen(true)
                             if (workflowWorkspace) {
+                              const query = new URLSearchParams()
+                              if (
+                                job.workspace &&
+                                job.workspace !== workflowWorkspace &&
+                                job.workspace !== UNKNOWN_JOB_WORKSPACE
+                              ) {
+                                query.set('jobWorkspace', job.workspace)
+                              }
+                              const queryText = query.toString()
                               void navigate(
-                                `/my-data/workflow-outputs/${workflowWorkspace}/${job.id}`,
+                                `/my-data/workflow-outputs/${workflowWorkspace}/${job.id}${
+                                  queryText ? `?${queryText}` : ''
+                                }`,
                               )
                             }
                           }

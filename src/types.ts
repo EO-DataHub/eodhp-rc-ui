@@ -209,6 +209,8 @@ export interface ProcessRecord {
   properties: {
     type: 'workflow' | 'notebook'
     title: string
+    /** One line for process lists. Records registered before it existed have none */
+    summary?: string | null
     description: string | null
     keywords?: string[]
     created?: string
@@ -226,7 +228,22 @@ export interface InputParameterEntry {
   description?: string
   default?: unknown
   variableRef?: string // Platform variable name to resolve (e.g., "STAC_ITEM_LINK", "STAC_COLLECTION_NAME", "AOI")
+  hubType?: HubType // How the Hub fills the input; resolved before variableRef
+  cwlType?: string // How the workflow receives the input (workflows only)
+  staging?: 'assets' | 'metadata' // How much stage-in fetches for a Directory input
+  required?: boolean // False when the workflow can run without the input
 }
+
+/** How the Hub fills a catalogue input. */
+export type HubType =
+  | 'stac-item'
+  | 'stac-items'
+  | 'stac-search'
+  | 'pin-set'
+  | 'aoi'
+  | 'bbox'
+  | 'date'
+  | 'date-range'
 
 export interface ProcessDetail extends ProcessRecord {
   links?: { href: string; rel: string; type?: string; title?: string }[]
@@ -336,7 +353,8 @@ export interface WorkflowJob {
   started: string
   finished: string | null
   updated: string
-  status: 'successful' | 'failed' | 'running'
+  // OGC API Processes job statuses: accepted is queued, dismissed is cancelled
+  status: 'accepted' | 'running' | 'successful' | 'failed' | 'dismissed'
   message: string
   links: JobLink[]
 }
@@ -356,7 +374,7 @@ export interface WorkflowJobFilterState {
 export interface WorkflowJobDisplayData {
   id: string
   processID: string
-  status: 'successful' | 'failed' | 'running'
+  status: WorkflowJob['status']
   createdDate: Date
   finishedDate: Date | null
   createdFormatted: string

@@ -30,6 +30,18 @@ export function calculateAoiArea(feature: GeoJSON.Feature): number {
 }
 
 /**
+ * Formats an area in square kilometers, as the map shows it while drawing:
+ * 2 decimal places below 1 km², whole numbers from 1 km².
+ * @param squareKm - Area in square kilometers
+ */
+export function formatArea(squareKm: number): string {
+  if (squareKm < 1) {
+    return `${squareKm.toFixed(2)} km²`
+  }
+  return `${Math.round(squareKm)} km²`
+}
+
+/**
  * Validate geometry type is supported
  * @param geometry - GeoJSON Geometry
  * @returns True if geometry type is Polygon or MultiPolygon

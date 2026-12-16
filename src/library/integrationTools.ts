@@ -1,4 +1,4 @@
-import type { ProcessRecord } from '@/types'
+import type { Collection, ProcessRecord } from '@/types'
 import { Item, StacRender } from '@/types'
 import { collectionRenderingConfig, resolveTilesUrl } from './collectionRenderingConfig'
 
@@ -312,3 +312,16 @@ export function supportsIntegrationTools(item: Item, itemRender?: StacRender): b
     return !(isPreviewTitle || isThumbnailOnly || hasQuicklookGeoreference)
   })
 }
+
+/** A process applies to a dataset when it names that dataset or names no dataset. */
+export function processAppliesTo(process: ProcessRecord, collectionId?: string): boolean {
+  const collections = process.properties.applicableCollections
+  if (!collections?.length) return true
+  return !!collectionId && collections.includes(collectionId)
+}
+
+/** Whether a process runs on the open dataset. With no dataset open, every process counts. */
+export const processRunsOnOpenDataset = (
+  process: ProcessRecord,
+  collection: Collection | undefined,
+) => !collection || processAppliesTo(process, collection.id)
