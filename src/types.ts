@@ -209,6 +209,8 @@ export interface ProcessRecord {
   properties: {
     type: 'workflow' | 'notebook'
     title: string
+    /** One line for process lists. Records registered before it existed have none */
+    summary?: string | null
     description: string | null
     keywords?: string[]
     created?: string

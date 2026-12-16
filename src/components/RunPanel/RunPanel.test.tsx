@@ -26,6 +26,7 @@ import {
   ITEM_SELF_HREF,
   itemNotebook,
   itemWithoutLink,
+  legacyWorkflow,
   ndviWorkflow,
   stubBrowserGlobals,
 } from '@/test-data/runWorkflow'
@@ -290,9 +291,23 @@ describe('Run panel and process list', () => {
 
     const workflow = await processEntry(panel, 'NDVI')
     expect(workflow).toHaveTextContent(/workflow/i)
-    expect(workflow).toHaveTextContent('Calculates NDVI for one Sentinel-2 item.')
+    expect(workflow).toHaveTextContent('Maps vegetation health from one Sentinel-2 item.')
     expect(notebook).toHaveTextContent(/notebook/i)
     expect(notebook).toHaveTextContent('Explore NDVI for one item in Jupyter.')
+  })
+
+  it("lists each process's summary, not its full description, and the description when it has no summary", async () => {
+    openRunPanel()
+    await renderWithRunPanel()
+    const panel = await runPanel()
+
+    const withSummary = await processEntry(panel, 'NDVI')
+    expect(withSummary).toHaveTextContent(ndviWorkflow.properties.summary!)
+    expect(withSummary).not.toHaveTextContent(ndviWorkflow.properties.description!)
+
+    const withoutSummary = await processEntry(panel, 'Clip')
+    expect(legacyWorkflow.properties.summary).toBeUndefined()
+    expect(withoutSummary).toHaveTextContent(legacyWorkflow.properties.description!)
   })
 
   it('changes the list and its title when the dataset changes', async () => {
