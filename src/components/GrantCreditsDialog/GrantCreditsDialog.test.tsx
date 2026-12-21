@@ -1,0 +1,268 @@
+import React, { useState } from 'react'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Theme } from '@radix-ui/themes'
+import { toast } from 'react-toastify'
+import { AuthenticationContext } from '@/context/AuthenticationContext'
+import { authValue } from '@/test-data/auth'
+import {
+  amountInput,
+  dialog,
+  queryDialog,
+  fillGrant,
+  grantButton,
+  optionNames,
+  reasonInput,
+  searchWorkspaces,
+  workspaceField,
+} from '@/test-data/grantCredits'
+import { HubApi, installHubApi, stubRadixBrowserApis } from '@/test-data/hubUsage'
+import { GrantCreditsDialog, LARGE_GRANT_THRESHOLD } from './GrantCreditsDialog'
+
+vi.mock('react-toastify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-toastify')>()
+  const toastMock = Object.assign(vi.fn(), {
+    ...actual.toast,
+    success: vi.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+  })
+  return { ...actual, toast: toastMock }
+})
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+let api: HubApi
+
+beforeAll(() => {
+  stubRadixBrowserApis()
+})
+
+beforeEach(() => {
+  vi.mocked(toast).mockClear()
+  vi.mocked(toast.success).mockClear()
+  vi.mocked(toast.info).mockClear()
+  api = installHubApi()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  stubRadixBrowserApis()
+})
+
+/** The dialog opens straight away; "Open grant dialog" opens it again after it closes. */
+const Harness: React.FC<{ workspace?: string }> = ({ workspace }) => {
+  const [open, setOpen] = useState(true)
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open grant dialog</button>
+      <GrantCreditsDialog open={open} onOpenChange={setOpen} workspace={workspace} />
+    </>
+  )
+}
+
+const renderDialog = (workspace?: string) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const user = userEvent.setup()
+  render(
+    <Theme>
+      <QueryClientProvider client={queryClient}>
+        <AuthenticationContext.Provider value={authValue({ isHubAdmin: true })}>
+          <Harness workspace={workspace} />
+        </AuthenticationContext.Provider>
+      </QueryClientProvider>
+    </Theme>,
+  )
+  return { user, queryClient }
+}
+
+/** Every message shown as a notification so far. */
+const notifications = () =>
+  [vi.mocked(toast), vi.mocked(toast.success), vi.mocked(toast.info)]
+    .flatMap((fn) => fn.mock.calls)
+    .map((call) => String(call[0]))
+
+describe('Stage 1: GrantCreditsDialog', () => {
+  it('lists every workspace from /accounting/workspaces, including ones with no usage, and filters them as you type', async () => {
+    const { user } = renderDialog()
+    await searchWorkspaces(user, 'ws-')
+    await waitFor(() =>
+      expect(optionNames()).toEqual(
+        expect.arrayContaining(['ws-alpha', 'ws-beta', 'ws-gamma', 'ws-delta', 'ws-epsilon']),
+      ),
+    )
+    await user.clear(workspaceField())
+    await user.type(workspaceField(), 'eps')
+    await waitFor(() => expect(optionNames()).toEqual(['ws-epsilon']))
+  })
+
+  it.each([
+    ['no workspace is chosen', { amount: '50', reason: 'Top up' }],
+    ['the amount is 0', { workspace: 'ws-alpha', amount: '0', reason: 'Top up' }],
+    ['the amount is negative', { workspace: 'ws-alpha', amount: '-5', reason: 'Top up' }],
+    ['the amount is not a number', { workspace: 'ws-alpha', amount: 'abc', reason: 'Top up' }],
+    ['the amount is empty', { workspace: 'ws-alpha', amount: '', reason: 'Top up' }],
+    ['the reason is blank', { workspace: 'ws-alpha', amount: '50', reason: '   ' }],
+  ])('sends no grant when %s', async (_case, fields) => {
+    const { user } = renderDialog()
+    await fillGrant(user, fields)
+    await user.click(grantButton())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.grantRequests()).toHaveLength(0)
+    expect(dialog()).toBeInTheDocument()
+  })
+
+  it('previews the balance before and after the grant', async () => {
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5' })
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+    expect(dialog()).toHaveTextContent('1,300.00')
+  })
+
+  it('fills the reason with the Welcome credits preset and sends it with the amount as a decimal string', async () => {
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5' })
+    await user.click(within(dialog()).getByRole('button', { name: /welcome credits/i }))
+    expect(reasonInput()).toHaveValue('Welcome credits')
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+    const [request] = api.grantRequests()
+    expect(request.path).toMatch(/^\/api\/workspaces\/ws-alpha\/accounting\/grants\//)
+    expect(api.grantIdOf(request)).toMatch(UUID)
+    expect(request.body).toEqual({ credits: expect.any(String), reason: 'Welcome credits' })
+    expect(Number((request.body as { credits: string }).credits)).toBe(49.5)
+  })
+
+  it('on success closes, shows the new balance in a notification and reads the workspace summaries again', async () => {
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    const readsBefore = api.summaryReads()
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(notifications().some((text) => text.includes('1,300.00'))).toBe(true),
+    )
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(readsBefore))
+  })
+
+  it('keeps the dialog open with the error and sends the same grant id when retried', async () => {
+    const { user, queryClient } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    api.failOnce('/api/workspaces/ws-alpha/accounting/grants', 500, {
+      detail: 'Ledger unavailable',
+    })
+    await user.click(grantButton())
+    expect(await within(dialog()).findByText(/Ledger unavailable/)).toBeInTheDocument()
+    await queryClient.invalidateQueries()
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    const ids = api.grantRequests().map(api.grantIdOf)
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
+  })
+
+  it.each([
+    [403, { detail: 'Requires the hub_admin role' }, [/only hub admins can grant credits/i]],
+    [409, { detail: 'Conflict' }, [/different grant/i, /reopen/i]],
+  ] as const)(
+    'keeps the dialog open and explains a %s refusal of the grant',
+    async (status, body, patterns) => {
+      const { user } = renderDialog()
+      await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+      api.failOnce('/api/workspaces/ws-alpha/accounting/grants', status, body)
+      await user.click(grantButton())
+      await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+      for (const pattern of patterns) {
+        await waitFor(() => expect(dialog()).toHaveTextContent(pattern))
+      }
+      expect(dialog()).toBeInTheDocument()
+    },
+  )
+
+  it('sends the same grant id for a double click on Grant', async () => {
+    api = installHubApi({ holdGrants: true })
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    await user.dblClick(grantButton())
+    api.releaseGrants()
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    const ids = api.grantRequests().map(api.grantIdOf)
+    expect(ids.length).toBeGreaterThanOrEqual(1)
+    expect(new Set(ids).size).toBe(1)
+  })
+
+  it('makes a new grant id when the dialog is closed and opened again', async () => {
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '10', reason: 'First' })
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Open grant dialog' }))
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '10', reason: 'First' })
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(2))
+    const [first, second] = api.grantRequests().map(api.grantIdOf)
+    expect(second).toMatch(UUID)
+    expect(second).not.toBe(first)
+  })
+
+  it('sends a grant just below the threshold without a second confirmation', async () => {
+    const { user } = renderDialog()
+    await fillGrant(user, {
+      workspace: 'ws-alpha',
+      amount: String(LARGE_GRANT_THRESHOLD - 0.01),
+      reason: 'Top up',
+    })
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+    expect(screen.queryByRole('button', { name: /confirm/i })).not.toBeInTheDocument()
+  })
+
+  it('asks for a second confirmation naming the amount and workspace at the threshold before sending', async () => {
+    expect(LARGE_GRANT_THRESHOLD).toBe(10000)
+    const { user } = renderDialog()
+    await fillGrant(user, {
+      workspace: 'ws-gamma',
+      amount: String(LARGE_GRANT_THRESHOLD),
+      reason: 'Project award',
+    })
+    await user.click(grantButton())
+    const confirm = await screen.findByRole('button', { name: /confirm/i })
+    const confirmation = confirm.closest('[role="dialog"], [role="alertdialog"]') ?? document.body
+    expect(confirmation).toHaveTextContent(/10,000/)
+    expect(confirmation).toHaveTextContent('ws-gamma')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.grantRequests()).toHaveLength(0)
+    await user.click(confirm)
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+    expect(Number((api.grantRequests()[0].body as { credits: string }).credits)).toBe(10000)
+  })
+
+  it('keeps the dialog open and its fields filled when the workspace summaries are read again', async () => {
+    const { user, queryClient } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    const readsBefore = api.summaryReads()
+    await queryClient.invalidateQueries()
+    await waitFor(() => expect(api.summaryReads()).toBe(readsBefore + 1))
+    expect(dialog()).toBeInTheDocument()
+    expect(String((amountInput() as HTMLInputElement).value)).toBe('49.5')
+    expect(reasonInput()).toHaveValue('Top up')
+    expect(dialog()).toHaveTextContent('ws-alpha')
+  })
+
+  it('shows the given workspace fixed, with its balance, when opened for one workspace', async () => {
+    renderDialog('ws-alpha')
+    const field = within(dialog()).queryByRole('combobox', { name: /workspace/i })
+    if (field) {
+      const fixed =
+        field.hasAttribute('disabled') ||
+        field.hasAttribute('readonly') ||
+        field.getAttribute('aria-disabled') === 'true' ||
+        field.getAttribute('aria-readonly') === 'true'
+      expect(fixed).toBe(true)
+    }
+    expect(dialog()).toHaveTextContent('ws-alpha')
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+  })
+})

@@ -27,6 +27,7 @@ import {
   rowFor,
   table,
 } from '@/test-data/hubUsagePage'
+import { dialog, fillGrant, grantButton, queryDialog } from '@/test-data/grantCredits'
 
 const ALPHA_USAGE = '/api/workspaces/ws-alpha/accounting/usage-data'
 
@@ -376,5 +377,36 @@ describe('Stage 8: period menu on the drill-down', () => {
     )
     expect(location()).toMatch(/^\/accounting\/hub\/ws-alpha\?/)
     expect(periodMenuButton(/^May 2026/)).toBeInTheDocument()
+  })
+})
+
+describe('Stage 2: Grant credits on the hub workspace page', () => {
+  const grantCreditsButton = () => screen.getByRole('button', { name: /grant credits/i })
+  const balanceNow = () => screen.getByText('Balance now').parentElement
+
+  it('opens the Grant credits dialog with this workspace chosen and fixed', async () => {
+    const { user } = await openAlpha()
+    await user.click(grantCreditsButton())
+    expect(dialog()).toHaveTextContent('ws-alpha')
+    const field = within(dialog()).queryByRole('combobox', { name: /workspace/i })
+    if (field) {
+      const fixed =
+        field.hasAttribute('disabled') ||
+        field.hasAttribute('readonly') ||
+        field.getAttribute('aria-disabled') === 'true' ||
+        field.getAttribute('aria-readonly') === 'true'
+      expect(fixed).toBe(true)
+    }
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+  })
+
+  it('shows the new balance after a grant, without a reload', async () => {
+    const { user } = await openAlpha()
+    await waitFor(() => expect(balanceNow()).toHaveTextContent('1,250.50'))
+    await user.click(grantCreditsButton())
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await waitFor(() => expect(balanceNow()).toHaveTextContent('1,300.00'))
   })
 })
