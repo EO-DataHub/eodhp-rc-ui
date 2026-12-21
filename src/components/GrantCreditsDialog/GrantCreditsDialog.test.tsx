@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Theme } from '@radix-ui/themes'
 import { toast } from 'react-toastify'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
-import { authValue } from '@/test-data/auth'
+import { AuthValue, authValue } from '@/test-data/auth'
 import {
   amountInput,
   dialog,
@@ -63,13 +63,13 @@ const Harness: React.FC<{ workspace?: string }> = ({ workspace }) => {
   )
 }
 
-const renderDialog = (workspace?: string) => {
+const renderDialog = (workspace?: string, auth: Partial<AuthValue> = {}) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const user = userEvent.setup()
   render(
     <Theme>
       <QueryClientProvider client={queryClient}>
-        <AuthenticationContext.Provider value={authValue({ isHubAdmin: true })}>
+        <AuthenticationContext.Provider value={authValue({ isHubAdmin: true, ...auth })}>
           <Harness workspace={workspace} />
         </AuthenticationContext.Provider>
       </QueryClientProvider>
@@ -327,5 +327,30 @@ describe('Stage 1: GrantCreditsDialog', () => {
     renderDialog('ws-unlisted')
     await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
     await waitFor(() => expect(dialog()).toHaveTextContent(/unknown/i))
+  })
+})
+
+describe('Stage 3: GrantCreditsDialog follow-up', () => {
+  it('chooses a workspace whose exact name was typed before the workspace summaries arrived', async () => {
+    api = installHubApi({ holdWorkspaces: true })
+    const { user } = renderDialog()
+    await searchWorkspaces(user, 'ws-alpha')
+    api.releaseWorkspaces()
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+    expect(api.grantRequests()[0].path).toMatch(
+      /^\/api\/workspaces\/ws-alpha\/accounting\/grants\//,
+    )
+  })
+
+  it('does not preview the balance as Loading… when there is no signed-in user to fetch the summaries', async () => {
+    renderDialog('ws-alpha', { isAuthenticated: false, token: undefined, userInfo: undefined })
+    expect(dialog()).toHaveTextContent('ws-alpha')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.summaryReads()).toBe(0)
+    expect(dialog()).not.toHaveTextContent(/loading/i)
   })
 })
