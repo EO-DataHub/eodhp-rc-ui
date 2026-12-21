@@ -1,4 +1,4 @@
-import React, { useContext, useId, useMemo, useRef, useState } from 'react'
+import React, { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, DataList, Dialog, Flex, Text, TextField } from '@radix-ui/themes'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
@@ -31,11 +31,15 @@ const validAmount = (amount: string) => {
   return credits !== undefined && credits > 0n ? credits : undefined
 }
 
+/** Holds a function that closes the open workspace list, or undefined when it is closed. */
+type CloseListRef = React.MutableRefObject<(() => void) | undefined>
+
 const WorkspaceCombobox: React.FC<{
   workspaces: string[]
   selected: string | undefined
   onSelect: (workspace: string | undefined) => void
-}> = ({ workspaces, selected, onSelect }) => {
+  closeListRef: CloseListRef
+}> = ({ workspaces, selected, onSelect, closeListRef }) => {
   const id = useId()
   const listId = `${id}-list`
   const [text, setText] = useState(selected ?? '')
@@ -49,6 +53,14 @@ const WorkspaceCombobox: React.FC<{
   }, [workspaces, text])
   const expanded = listOpen && matches.length > 0
 
+  // The dialog handles Escape before the field sees it, so it asks here whether a list is open.
+  useEffect(() => {
+    closeListRef.current = expanded ? () => setListOpen(false) : undefined
+    return () => {
+      closeListRef.current = undefined
+    }
+  }, [expanded, closeListRef])
+
   const choose = (name: string) => {
     setText(name)
     setListOpen(false)
@@ -56,7 +68,14 @@ const WorkspaceCombobox: React.FC<{
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!expanded) return
+    if (!expanded) {
+      if (event.key === 'ArrowDown' && matches.length > 0) {
+        event.preventDefault()
+        setListOpen(true)
+        setActive(0)
+      }
+      return
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActive((index) => Math.min(index + 1, matches.length - 1))
@@ -67,9 +86,6 @@ const WorkspaceCombobox: React.FC<{
       event.preventDefault()
       choose(matches[active])
     } else if (event.key === 'Escape') {
-      // Close the list, not the dialog.
-      event.preventDefault()
-      event.stopPropagation()
       setListOpen(false)
     }
   }
@@ -88,10 +104,12 @@ const WorkspaceCombobox: React.FC<{
         placeholder="Search workspaces"
         value={text}
         onChange={(event) => {
-          setText(event.target.value)
+          const value = event.target.value
+          setText(value)
           setListOpen(true)
           setActive(0)
-          if (selected) onSelect(undefined)
+          if (workspaces.includes(value)) onSelect(value)
+          else if (selected) onSelect(undefined)
         }}
         onKeyDown={onKeyDown}
         onBlur={() => setListOpen(false)}
@@ -122,7 +140,8 @@ const WorkspaceCombobox: React.FC<{
 const GrantCreditsForm: React.FC<{
   fixedWorkspace?: string
   onClose: () => void
-}> = ({ fixedWorkspace, onClose }) => {
+  closeListRef: CloseListRef
+}> = ({ fixedWorkspace, onClose, closeListRef }) => {
   const { token, userInfo } = useContext(AuthenticationContext)
   const user = userInfo?.sub
   const queryClient = useQueryClient()
@@ -153,6 +172,7 @@ const GrantCreditsForm: React.FC<{
   const credits = validAmount(amount)
   const balanceAfter =
     balanceBefore !== undefined && credits !== undefined ? balanceBefore + credits : undefined
+  const balanceMissing = summariesQuery.isPending ? 'Loading…' : 'Unknown'
 
   const problems = [
     !workspace && 'Choose a workspace.',
@@ -230,6 +250,7 @@ const GrantCreditsForm: React.FC<{
               workspaces={workspaceNames}
               selected={workspace}
               onSelect={setWorkspace}
+              closeListRef={closeListRef}
             />
           )}
         </div>
@@ -274,13 +295,17 @@ const GrantCreditsForm: React.FC<{
             <DataList.Item>
               <DataList.Label>{workspace} balance now</DataList.Label>
               <DataList.Value>
-                {balanceBefore === undefined ? '' : formatCredits(balanceBefore)}
+                {balanceBefore === undefined ? balanceMissing : formatCredits(balanceBefore)}
               </DataList.Value>
             </DataList.Item>
             <DataList.Item>
               <DataList.Label>Balance after the grant</DataList.Label>
               <DataList.Value>
-                {balanceAfter === undefined ? '' : formatCredits(balanceAfter)}
+                {balanceBefore === undefined
+                  ? balanceMissing
+                  : balanceAfter === undefined
+                    ? ''
+                    : formatCredits(balanceAfter)}
               </DataList.Value>
             </DataList.Item>
           </DataList.Root>
@@ -327,14 +352,31 @@ export const GrantCreditsDialog: React.FC<GrantCreditsDialogProps> = ({
   open,
   onOpenChange,
   workspace,
-}) => (
-  <Dialog.Root open={open} onOpenChange={onOpenChange}>
-    <Dialog.Content maxWidth="460px">
-      <Dialog.Title>Grant credits</Dialog.Title>
-      <Dialog.Description size="2" mb="4">
-        Add credits to a workspace&apos;s balance.
-      </Dialog.Description>
-      <GrantCreditsForm fixedWorkspace={workspace} onClose={() => onOpenChange(false)} />
-    </Dialog.Content>
-  </Dialog.Root>
-)
+}) => {
+  const closeListRef: CloseListRef = useRef(undefined)
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Content
+        maxWidth="460px"
+        onEscapeKeyDown={(event) => {
+          // The first Escape closes an open workspace list; the next closes the dialog.
+          const closeList = closeListRef.current
+          if (closeList) {
+            event.preventDefault()
+            closeList()
+          }
+        }}
+      >
+        <Dialog.Title>Grant credits</Dialog.Title>
+        <Dialog.Description size="2" mb="4">
+          Add credits to a workspace&apos;s balance.
+        </Dialog.Description>
+        <GrantCreditsForm
+          fixedWorkspace={workspace}
+          onClose={() => onOpenChange(false)}
+          closeListRef={closeListRef}
+        />
+      </Dialog.Content>
+    </Dialog.Root>
+  )
+}
