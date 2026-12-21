@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useMemo, useState } from 'react'
-import { DataList, Flex, SegmentedControl, Table, Text } from '@radix-ui/themes'
+import { Button, DataList, Flex, SegmentedControl, Table, Text } from '@radix-ui/themes'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
@@ -9,6 +9,7 @@ import {
   fetchWorkspaceSummaries,
 } from '@/services/accountingService'
 import { Callout } from '@/components/Callout/Callout'
+import { GrantCreditsDialog } from '@/components/GrantCreditsDialog/GrantCreditsDialog'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import { PageHeading } from '@/components/PageHeading/PageHeading'
 import { HUB_QUERY_CACHE } from './hubQueryOptions'
@@ -41,6 +42,7 @@ export const HubWorkspaceUsagePage: React.FC = () => {
   const { periodType, period, previousPeriod, inProgress } = state
   const [searchParams] = useSearchParams()
   const [mode, setMode] = useState<ValueMode>('credits')
+  const [grantOpen, setGrantOpen] = useState(false)
 
   const summariesQuery = useQuery({
     queryKey: ['hubWorkspaceSummaries', user],
@@ -103,7 +105,11 @@ export const HubWorkspaceUsagePage: React.FC = () => {
   return (
     <Flex direction="column" gap="4" p="4">
       <Link to={{ pathname: '/accounting/hub', search: backSearch }}>← Back to all workspaces</Link>
-      <PageHeading title={workspace} badge="none" />
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <PageHeading title={workspace} badge="none" />
+        <Button onClick={() => setGrantOpen(true)}>Grant credits</Button>
+      </Flex>
+      <GrantCreditsDialog open={grantOpen} onOpenChange={setGrantOpen} workspace={workspace} />
 
       {summary && (
         <DataList.Root>
