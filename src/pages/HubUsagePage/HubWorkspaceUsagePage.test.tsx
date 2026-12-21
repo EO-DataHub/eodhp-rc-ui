@@ -27,7 +27,13 @@ import {
   rowFor,
   table,
 } from '@/test-data/hubUsagePage'
-import { dialog, fillGrant, grantButton, queryDialog } from '@/test-data/grantCredits'
+import {
+  dialog,
+  expectWorkspaceFixed,
+  fillGrant,
+  grantButton,
+  queryDialog,
+} from '@/test-data/grantCredits'
 
 const ALPHA_USAGE = '/api/workspaces/ws-alpha/accounting/usage-data'
 
@@ -380,7 +386,7 @@ describe('Stage 8: period menu on the drill-down', () => {
   })
 })
 
-describe('Stage 2: Grant credits on the hub workspace page', () => {
+describe('Grant credits on the hub workspace page', () => {
   const grantCreditsButton = () => screen.getByRole('button', { name: /grant credits/i })
   const balanceNow = () => screen.getByText('Balance now').parentElement
 
@@ -388,15 +394,7 @@ describe('Stage 2: Grant credits on the hub workspace page', () => {
     const { user } = await openAlpha()
     await user.click(grantCreditsButton())
     expect(dialog()).toHaveTextContent('ws-alpha')
-    const field = within(dialog()).queryByRole('combobox', { name: /workspace/i })
-    if (field) {
-      const fixed =
-        field.hasAttribute('disabled') ||
-        field.hasAttribute('readonly') ||
-        field.getAttribute('aria-disabled') === 'true' ||
-        field.getAttribute('aria-readonly') === 'true'
-      expect(fixed).toBe(true)
-    }
+    expectWorkspaceFixed()
     await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
   })
 

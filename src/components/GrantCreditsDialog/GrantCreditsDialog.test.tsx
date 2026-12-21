@@ -10,8 +10,9 @@ import { AuthValue, authValue } from '@/test-data/auth'
 import {
   amountInput,
   dialog,
-  queryDialog,
+  expectWorkspaceFixed,
   fillGrant,
+  queryDialog,
   grantButton,
   optionNames,
   reasonInput,
@@ -84,7 +85,7 @@ const notifications = () =>
     .flatMap((fn) => fn.mock.calls)
     .map((call) => String(call[0]))
 
-describe('Stage 1: GrantCreditsDialog', () => {
+describe('GrantCreditsDialog', () => {
   it('lists every workspace from /accounting/workspaces, including ones with no usage, and filters them as you type', async () => {
     const { user } = renderDialog()
     await searchWorkspaces(user, 'ws-')
@@ -253,20 +254,12 @@ describe('Stage 1: GrantCreditsDialog', () => {
 
   it('shows the given workspace fixed, with its balance, when opened for one workspace', async () => {
     renderDialog('ws-alpha')
-    const field = within(dialog()).queryByRole('combobox', { name: /workspace/i })
-    if (field) {
-      const fixed =
-        field.hasAttribute('disabled') ||
-        field.hasAttribute('readonly') ||
-        field.getAttribute('aria-disabled') === 'true' ||
-        field.getAttribute('aria-readonly') === 'true'
-      expect(fixed).toBe(true)
-    }
+    expectWorkspaceFixed()
     expect(dialog()).toHaveTextContent('ws-alpha')
     await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
   })
 
-  it('closes only the workspace list on the first Escape, keeping the typed text, and the dialog on the next', async () => {
+  it('closes only the workspace list on Escape, keeping the typed text, reopens it with ArrowDown, and closes the dialog on Escape once the list is shut', async () => {
     const { user } = renderDialog()
     await searchWorkspaces(user, 'ws-')
     await waitFor(() => expect(optionNames().length).toBeGreaterThan(0))
@@ -275,19 +268,13 @@ describe('Stage 1: GrantCreditsDialog', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     expect(queryDialog()).toBeInTheDocument()
     expect(workspaceField()).toHaveValue('ws-')
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
-  })
-
-  it('opens the workspace list again with ArrowDown after Escape closed it', async () => {
-    const { user } = renderDialog()
-    await searchWorkspaces(user, 'ws-')
-    await waitFor(() => expect(optionNames().length).toBeGreaterThan(0))
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(optionNames()).toEqual(expect.arrayContaining(['ws-alpha'])))
     await user.keyboard('{Escape}')
     await waitFor(() => expect(optionNames()).toEqual([]))
     expect(queryDialog()).toBeInTheDocument()
-    await user.keyboard('{ArrowDown}')
-    await waitFor(() => expect(optionNames()).toEqual(expect.arrayContaining(['ws-alpha'])))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
   })
 
   it('chooses a workspace when its exact name is typed without picking it from the list', async () => {
@@ -328,9 +315,7 @@ describe('Stage 1: GrantCreditsDialog', () => {
     await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
     await waitFor(() => expect(dialog()).toHaveTextContent(/unknown/i))
   })
-})
 
-describe('Stage 3: GrantCreditsDialog follow-up', () => {
   it('chooses a workspace whose exact name was typed before the workspace summaries arrived', async () => {
     api = installHubApi({ holdWorkspaces: true })
     const { user } = renderDialog()

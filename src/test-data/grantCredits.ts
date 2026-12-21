@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { expect } from 'vitest'
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -11,6 +12,18 @@ export const workspaceField = () => within(dialog()).getByRole('combobox', { nam
 export const amountInput = () => within(dialog()).getByLabelText(/amount/i)
 export const reasonInput = () => within(dialog()).getByRole('textbox', { name: /reason/i })
 export const grantButton = () => within(dialog()).getByRole('button', { name: /^grant/i })
+
+/** A workspace field, if the dialog shows one, cannot be changed. */
+export const expectWorkspaceFixed = () => {
+  const field = within(dialog()).queryByRole('combobox', { name: /workspace/i })
+  if (!field) return
+  const fixed =
+    field.hasAttribute('disabled') ||
+    field.hasAttribute('readonly') ||
+    field.getAttribute('aria-disabled') === 'true' ||
+    field.getAttribute('aria-readonly') === 'true'
+  expect(fixed).toBe(true)
+}
 
 export const optionNames = () =>
   screen.queryAllByRole('option').map((option) => option.textContent?.trim())

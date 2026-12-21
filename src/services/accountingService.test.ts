@@ -396,7 +396,7 @@ describe('Stage 6: workspace name in the usage path', () => {
   })
 })
 
-describe('Stage 1: grantCredits', () => {
+describe('grantCredits', () => {
   const GRANT_ID = '0b9c1f6e-2a4d-4c8e-9f1a-3d5e7b9c1a2f'
   const grant = {
     uuid: GRANT_ID,

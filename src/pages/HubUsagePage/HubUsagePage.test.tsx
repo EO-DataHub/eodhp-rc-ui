@@ -867,7 +867,7 @@ describe('Stage 8: workspaces with tiny credits', () => {
   })
 })
 
-describe('Stage 2: Grant credits on the hub usage page', () => {
+describe('Grant credits on the hub usage page', () => {
   const grantCreditsButton = () => screen.getByRole('button', { name: /grant credits/i })
 
   it('opens the Grant credits dialog with no workspace chosen', async () => {
