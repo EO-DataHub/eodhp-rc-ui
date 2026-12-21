@@ -178,9 +178,15 @@ const GrantCreditsForm: React.FC<{
   const balanceAfter =
     balanceBefore !== undefined && credits !== undefined ? balanceBefore + credits : undefined
   const balanceMissing = summariesQuery.isLoading ? 'Loading…' : 'Unknown'
+  // The grant endpoint accepts any name, so only grant to a workspace the summaries list.
+  const summariesLoaded = summariesQuery.isSuccess
+  const isListed = (name: string | undefined) =>
+    summariesLoaded && name !== undefined && workspaceNames.includes(name)
+  const unlisted = summariesLoaded && Boolean(workspace) && !isListed(workspace)
 
   const problems = [
     !workspace && 'Choose a workspace.',
+    unlisted && 'This workspace is not in the workspace list.',
     credits === undefined && 'Enter an amount greater than 0.',
     !reason.trim() && 'Enter a reason.',
   ].filter((problem): problem is string => Boolean(problem))
@@ -188,6 +194,9 @@ const GrantCreditsForm: React.FC<{
   const mutation = useMutation({
     mutationFn: (request: { workspace: string; credits: string; reason: string }) => {
       if (!token) return Promise.reject(new Error('You must be signed in to grant credits.'))
+      if (!isListed(request.workspace)) {
+        return Promise.reject(new Error('This workspace is not in the workspace list.'))
+      }
       return grantCredits(token, request.workspace, grantId, request.credits, request.reason)
     },
     onSuccess: async (grant: CreditGrant) => {
@@ -207,7 +216,7 @@ const GrantCreditsForm: React.FC<{
   })
 
   const send = () => {
-    if (inFlight.current || !workspace) return
+    if (inFlight.current || !workspace || !isListed(workspace)) return
     inFlight.current = true
     setConfirming(false)
     mutation.mutate({ workspace, credits: amount.trim(), reason: reason.trim() })
@@ -217,6 +226,7 @@ const GrantCreditsForm: React.FC<{
     event.preventDefault()
     setTriedSubmit(true)
     if (problems.length > 0 || inFlight.current || credits === undefined) return
+    if (!isListed(workspace)) return
     if (credits >= (parseCredits(LARGE_GRANT_THRESHOLD) ?? 0n)) {
       setConfirming(true)
       return
@@ -316,6 +326,9 @@ const GrantCreditsForm: React.FC<{
           </DataList.Root>
         )}
 
+        {unlisted && fixedWorkspace && !triedSubmit && (
+          <Callout type="warning" message="This workspace is not in the workspace list." />
+        )}
         {triedSubmit && problems.length > 0 && (
           <Callout type="warning" message={problems.join(' ')} />
         )}
@@ -345,7 +358,7 @@ const GrantCreditsForm: React.FC<{
             Cancel
           </Button>
         </Dialog.Close>
-        <Button type="submit" disabled={mutation.isPending}>
+        <Button type="submit" disabled={mutation.isPending || !summariesLoaded}>
           {mutation.isPending ? 'Granting…' : 'Grant'}
         </Button>
       </Flex>
