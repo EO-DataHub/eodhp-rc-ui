@@ -413,3 +413,51 @@ export const fetchAllAggregatedWorkspaceUsageData = async (
     (pageParams) => fetchWorkspaceUsageData(workspace, token, pageParams),
     params,
   )
+
+export interface CreditGrant {
+  uuid: string
+  workspace: string
+  credits: string
+  reason: string
+  created_by: string
+  occurred_at: string
+  /** The workspace's balance after the grant. */
+  balance: string
+}
+
+// Grants credits to a workspace. Hub admins only. The client picks the grant id, so sending
+// the same grant again (a retry or a double click) grants nothing more.
+export const grantCredits = async (
+  token: string,
+  workspace: string,
+  grantId: string,
+  credits: string,
+  reason: string,
+): Promise<CreditGrant> => {
+  const response = await fetch(
+    `${HUB_BASE_URL}/api/workspaces/${encodeURIComponent(workspace)}/accounting/grants/${encodeURIComponent(grantId)}`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ credits, reason }),
+    },
+  )
+
+  if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error('Only hub admins can grant credits.')
+    }
+    if (response.status === 409) {
+      throw new Error(
+        'A different grant already used this grant id. Close and reopen the dialog to try again.',
+      )
+    }
+    const detail = await extractErrorDetail(response)
+    throw new Error(detail ?? `Failed to grant credits: ${response.status} ${response.statusText}`)
+  }
+
+  return (await response.json()) as CreditGrant
+}

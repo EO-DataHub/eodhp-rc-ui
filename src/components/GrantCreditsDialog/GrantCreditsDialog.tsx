@@ -1,0 +1,340 @@
+import React, { useContext, useId, useMemo, useRef, useState } from 'react'
+import { Button, DataList, Dialog, Flex, Text, TextField } from '@radix-ui/themes'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'react-toastify'
+import { AuthenticationContext } from '@/context/AuthenticationContext'
+import { Callout } from '@/components/Callout/Callout'
+import { CreditGrant, fetchWorkspaceSummaries, grantCredits } from '@/services/accountingService'
+import { formatCredits, parseCredits } from '@/pages/HubUsagePage/hubRanking'
+import { HUB_QUERY_CACHE } from '@/pages/HubUsagePage/hubQueryOptions'
+import styles from './GrantCreditsDialog.module.scss'
+
+/** Grants of this many credits or more need a second confirmation. */
+export const LARGE_GRANT_THRESHOLD = 10000
+
+const WELCOME_REASON = 'Welcome credits'
+const POSITIVE_DECIMAL = /^(\d+\.?\d*|\.\d+)$/
+const MAX_OPTIONS = 50
+
+interface GrantCreditsDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Grant to this workspace only; the workspace field is then fixed. */
+  workspace?: string
+}
+
+/** The amount as credits when it is a positive decimal, else undefined. */
+const validAmount = (amount: string) => {
+  const text = amount.trim()
+  if (!POSITIVE_DECIMAL.test(text)) return undefined
+  const credits = parseCredits(text)
+  return credits !== undefined && credits > 0n ? credits : undefined
+}
+
+const WorkspaceCombobox: React.FC<{
+  workspaces: string[]
+  selected: string | undefined
+  onSelect: (workspace: string | undefined) => void
+}> = ({ workspaces, selected, onSelect }) => {
+  const id = useId()
+  const listId = `${id}-list`
+  const [text, setText] = useState(selected ?? '')
+  const [listOpen, setListOpen] = useState(false)
+  const [active, setActive] = useState(0)
+
+  const matches = useMemo(() => {
+    const needle = text.trim().toLowerCase()
+    if (!needle) return []
+    return workspaces.filter((name) => name.toLowerCase().includes(needle)).slice(0, MAX_OPTIONS)
+  }, [workspaces, text])
+  const expanded = listOpen && matches.length > 0
+
+  const choose = (name: string) => {
+    setText(name)
+    setListOpen(false)
+    onSelect(name)
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!expanded) return
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActive((index) => Math.min(index + 1, matches.length - 1))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive((index) => Math.max(index - 1, 0))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      choose(matches[active])
+    } else if (event.key === 'Escape') {
+      // Close the list, not the dialog.
+      event.preventDefault()
+      event.stopPropagation()
+      setListOpen(false)
+    }
+  }
+
+  return (
+    <div className={styles.combobox}>
+      <TextField.Root
+        id={id}
+        role="combobox"
+        aria-label="Workspace"
+        aria-autocomplete="list"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        aria-activedescendant={expanded ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        placeholder="Search workspaces"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value)
+          setListOpen(true)
+          setActive(0)
+          if (selected) onSelect(undefined)
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={() => setListOpen(false)}
+      />
+      {expanded && (
+        <ul id={listId} role="listbox" aria-label="Workspaces" className={styles.options}>
+          {matches.map((name, index) => (
+            <li
+              key={name}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === active}
+              className={styles.option}
+              // Keep focus in the field so its blur does not close the list before the click.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(name)}
+            >
+              {name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The dialog's contents. Mounted once per opening, so each opening has its own grant id. */
+const GrantCreditsForm: React.FC<{
+  fixedWorkspace?: string
+  onClose: () => void
+}> = ({ fixedWorkspace, onClose }) => {
+  const { token, userInfo } = useContext(AuthenticationContext)
+  const user = userInfo?.sub
+  const queryClient = useQueryClient()
+  const amountId = useId()
+  const reasonId = useId()
+
+  const [grantId] = useState(() => crypto.randomUUID())
+  const [workspace, setWorkspace] = useState<string | undefined>(fixedWorkspace)
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [triedSubmit, setTriedSubmit] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const inFlight = useRef(false)
+
+  const summariesQuery = useQuery({
+    queryKey: ['hubWorkspaceSummaries', user],
+    queryFn: () => fetchWorkspaceSummaries(token!),
+    enabled: Boolean(token) && Boolean(user),
+    ...HUB_QUERY_CACHE,
+  })
+
+  const workspaceNames = useMemo(
+    () => (summariesQuery.data ?? []).map((summary) => summary.workspace).sort(),
+    [summariesQuery.data],
+  )
+  const summary = summariesQuery.data?.find((ws) => ws.workspace === workspace)
+  const balanceBefore = summary ? parseCredits(summary.balance) : undefined
+  const credits = validAmount(amount)
+  const balanceAfter =
+    balanceBefore !== undefined && credits !== undefined ? balanceBefore + credits : undefined
+
+  const problems = [
+    !workspace && 'Choose a workspace.',
+    credits === undefined && 'Enter an amount greater than 0.',
+    !reason.trim() && 'Enter a reason.',
+  ].filter((problem): problem is string => Boolean(problem))
+
+  const mutation = useMutation({
+    mutationFn: (request: { workspace: string; credits: string; reason: string }) => {
+      if (!token) return Promise.reject(new Error('You must be signed in to grant credits.'))
+      return grantCredits(token, request.workspace, grantId, request.credits, request.reason)
+    },
+    onSuccess: async (grant: CreditGrant) => {
+      const newBalance = parseCredits(grant.balance)
+      toast.success(
+        `Granted ${formatCredits(parseCredits(grant.credits) ?? 0n)} credits to ${grant.workspace}. ` +
+          `New balance: ${newBalance === undefined ? grant.balance : formatCredits(newBalance)}.`,
+      )
+      // Start the refresh before closing, while this query still has an observer.
+      const refreshed = queryClient.invalidateQueries({ queryKey: ['hubWorkspaceSummaries'] })
+      onClose()
+      await refreshed
+    },
+    onSettled: () => {
+      inFlight.current = false
+    },
+  })
+
+  const send = () => {
+    if (inFlight.current || !workspace) return
+    inFlight.current = true
+    setConfirming(false)
+    mutation.mutate({ workspace, credits: amount.trim(), reason: reason.trim() })
+  }
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    setTriedSubmit(true)
+    if (problems.length > 0 || inFlight.current || credits === undefined) return
+    if (credits >= (parseCredits(LARGE_GRANT_THRESHOLD) ?? 0n)) {
+      setConfirming(true)
+      return
+    }
+    send()
+  }
+
+  if (confirming && workspace && credits !== undefined) {
+    return (
+      <>
+        <Text as="p" size="2" mb="4">
+          This is a large grant. Grant <strong>{formatCredits(credits)}</strong> credits to{' '}
+          <strong>{workspace}</strong>?
+        </Text>
+        <Flex gap="2" justify="end">
+          <Button color="gray" variant="soft" onClick={() => setConfirming(false)}>
+            Back
+          </Button>
+          <Button onClick={send}>Confirm grant</Button>
+        </Flex>
+      </>
+    )
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <Flex direction="column" gap="3">
+        <div className={styles.field}>
+          <Text size="2" weight="medium">
+            Workspace
+          </Text>
+          {fixedWorkspace ? (
+            <Text size="2">{fixedWorkspace}</Text>
+          ) : (
+            <WorkspaceCombobox
+              workspaces={workspaceNames}
+              selected={workspace}
+              onSelect={setWorkspace}
+            />
+          )}
+        </div>
+
+        <div className={styles.field}>
+          <Text as="label" size="2" weight="medium" htmlFor={amountId}>
+            Amount (credits)
+          </Text>
+          <TextField.Root
+            id={amountId}
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
+        </div>
+
+        <div className={styles.field}>
+          <Flex justify="between" align="center">
+            <Text as="label" size="2" weight="medium" htmlFor={reasonId}>
+              Reason
+            </Text>
+            <Button
+              type="button"
+              size="1"
+              variant="ghost"
+              onClick={() => setReason(WELCOME_REASON)}
+            >
+              {WELCOME_REASON}
+            </Button>
+          </Flex>
+          <TextField.Root
+            id={reasonId}
+            autoComplete="off"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </div>
+
+        {workspace && (
+          <DataList.Root size="2">
+            <DataList.Item>
+              <DataList.Label>{workspace} balance now</DataList.Label>
+              <DataList.Value>
+                {balanceBefore === undefined ? '' : formatCredits(balanceBefore)}
+              </DataList.Value>
+            </DataList.Item>
+            <DataList.Item>
+              <DataList.Label>Balance after the grant</DataList.Label>
+              <DataList.Value>
+                {balanceAfter === undefined ? '' : formatCredits(balanceAfter)}
+              </DataList.Value>
+            </DataList.Item>
+          </DataList.Root>
+        )}
+
+        {triedSubmit && problems.length > 0 && (
+          <Callout type="warning" message={problems.join(' ')} />
+        )}
+        {summariesQuery.isError && (
+          <Callout
+            type="error"
+            message={
+              summariesQuery.error instanceof Error
+                ? summariesQuery.error.message
+                : 'Failed to load workspaces.'
+            }
+          />
+        )}
+        {mutation.isError && (
+          <Callout
+            type="error"
+            message={
+              mutation.error instanceof Error ? mutation.error.message : 'Failed to grant credits.'
+            }
+          />
+        )}
+      </Flex>
+
+      <Flex gap="2" justify="end" mt="4">
+        <Dialog.Close>
+          <Button type="button" color="gray" variant="soft">
+            Cancel
+          </Button>
+        </Dialog.Close>
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Granting…' : 'Grant'}
+        </Button>
+      </Flex>
+    </form>
+  )
+}
+
+export const GrantCreditsDialog: React.FC<GrantCreditsDialogProps> = ({
+  open,
+  onOpenChange,
+  workspace,
+}) => (
+  <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Content maxWidth="460px">
+      <Dialog.Title>Grant credits</Dialog.Title>
+      <Dialog.Description size="2" mb="4">
+        Add credits to a workspace&apos;s balance.
+      </Dialog.Description>
+      <GrantCreditsForm fixedWorkspace={workspace} onClose={() => onOpenChange(false)} />
+    </Dialog.Content>
+  </Dialog.Root>
+)
