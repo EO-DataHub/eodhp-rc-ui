@@ -61,6 +61,11 @@ const WorkspaceCombobox: React.FC<{
     }
   }, [expanded, closeListRef])
 
+  // Workspaces can arrive after the user has typed an exact name; choose it then.
+  useEffect(() => {
+    if (!selected && workspaces.includes(text)) onSelect(text)
+  }, [workspaces, text, selected, onSelect])
+
   const choose = (name: string) => {
     setText(name)
     setListOpen(false)
@@ -172,7 +177,7 @@ const GrantCreditsForm: React.FC<{
   const credits = validAmount(amount)
   const balanceAfter =
     balanceBefore !== undefined && credits !== undefined ? balanceBefore + credits : undefined
-  const balanceMissing = summariesQuery.isPending ? 'Loading…' : 'Unknown'
+  const balanceMissing = summariesQuery.isLoading ? 'Loading…' : 'Unknown'
 
   const problems = [
     !workspace && 'Choose a workspace.',
