@@ -407,14 +407,12 @@ describe('Grant credits on the hub workspace page', () => {
     await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
     await waitFor(() => expect(balanceNow()).toHaveTextContent('1,300.00'))
   })
-})
 
-describe('Stage 4: Grant credits for a workspace that is not listed', () => {
-  it('says in the Grant credits dialog that the workspace is not in the workspace list', async () => {
+  it('says in the Grant credits dialog when the workspace is not in the workspace list', async () => {
     const user = userEvent.setup()
     renderHub('/accounting/hub/ws-unlisted')
     await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
-    await user.click(screen.getByRole('button', { name: /grant credits/i }))
+    await user.click(grantCreditsButton())
     await waitFor(() => expect(dialog()).toHaveTextContent(/not in the workspace list/i))
   })
 })
