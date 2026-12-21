@@ -339,3 +339,51 @@ describe('GrantCreditsDialog', () => {
     expect(dialog()).not.toHaveTextContent(/loading/i)
   })
 })
+
+describe('Stage 4: GrantCreditsDialog refuses unlisted workspaces', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+  /** Fills a valid grant and clicks Grant if the dialog lets it be clicked. */
+  const tryGrant = async (user: ReturnType<typeof userEvent.setup>) => {
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    if (!grantButton().hasAttribute('disabled')) await user.click(grantButton())
+    await settle()
+  }
+
+  it('says a fixed workspace is not in the workspace list and sends no grant', async () => {
+    const { user } = renderDialog('ws-unlisted')
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
+    await waitFor(() => expect(dialog()).toHaveTextContent(/not in the workspace list/i))
+    await tryGrant(user)
+    expect(api.grantRequests()).toHaveLength(0)
+  })
+
+  it('sends no grant while the workspace summaries load', async () => {
+    api = installHubApi({ holdWorkspaces: true })
+    const { user } = renderDialog('ws-alpha')
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
+    await tryGrant(user)
+    expect(api.grantRequests()).toHaveLength(0)
+  })
+
+  it('sends no grant when the workspace summaries fail to load', async () => {
+    api.fail('/api/accounting/workspaces', 500, { detail: 'Upstream timed out' })
+    const { user } = renderDialog('ws-alpha')
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
+    await settle()
+    await tryGrant(user)
+    expect(api.grantRequests()).toHaveLength(0)
+  })
+
+  it('still grants to a listed fixed workspace once the summaries load', async () => {
+    const { user } = renderDialog('ws-alpha')
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+    expect(dialog()).not.toHaveTextContent(/not in the workspace list/i)
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+    expect(api.grantRequests()[0].path).toMatch(
+      /^\/api\/workspaces\/ws-alpha\/accounting\/grants\//,
+    )
+  })
+})
