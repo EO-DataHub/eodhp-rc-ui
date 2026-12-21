@@ -265,4 +265,67 @@ describe('Stage 1: GrantCreditsDialog', () => {
     expect(dialog()).toHaveTextContent('ws-alpha')
     await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
   })
+
+  it('closes only the workspace list on the first Escape, keeping the typed text, and the dialog on the next', async () => {
+    const { user } = renderDialog()
+    await searchWorkspaces(user, 'ws-')
+    await waitFor(() => expect(optionNames().length).toBeGreaterThan(0))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(optionNames()).toEqual([]))
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(queryDialog()).toBeInTheDocument()
+    expect(workspaceField()).toHaveValue('ws-')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+  })
+
+  it('opens the workspace list again with ArrowDown after Escape closed it', async () => {
+    const { user } = renderDialog()
+    await searchWorkspaces(user, 'ws-')
+    await waitFor(() => expect(optionNames().length).toBeGreaterThan(0))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(optionNames()).toEqual([]))
+    expect(queryDialog()).toBeInTheDocument()
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(optionNames()).toEqual(expect.arrayContaining(['ws-alpha'])))
+  })
+
+  it('chooses a workspace when its exact name is typed without picking it from the list', async () => {
+    const { user } = renderDialog()
+    await searchWorkspaces(user, 'ws-alpha')
+    await waitFor(() => expect(optionNames()).toContain('ws-alpha'))
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+    expect(api.grantRequests()[0].path).toMatch(
+      /^\/api\/workspaces\/ws-alpha\/accounting\/grants\//,
+    )
+    expect(screen.queryByText(/choose a workspace/i)).not.toBeInTheDocument()
+  })
+
+  it('does not choose a workspace when the typed name differs only in case', async () => {
+    const { user } = renderDialog()
+    await searchWorkspaces(user, 'WS-ALPHA')
+    await waitFor(() => expect(optionNames()).toContain('ws-alpha'))
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(api.grantRequests()).toHaveLength(0)
+    expect(dialog()).toBeInTheDocument()
+  })
+
+  it('previews the balance as Loading… while the workspace summaries load', async () => {
+    api = installHubApi({ holdWorkspaces: true })
+    renderDialog('ws-alpha')
+    await waitFor(() => expect(dialog()).toHaveTextContent(/loading(…|\.\.\.)/i))
+    api.releaseWorkspaces()
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+    expect(dialog()).not.toHaveTextContent(/loading/i)
+  })
+
+  it('previews the balance as Unknown for a workspace with no balance in the summaries', async () => {
+    renderDialog('ws-unlisted')
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
+    await waitFor(() => expect(dialog()).toHaveTextContent(/unknown/i))
+  })
 })
