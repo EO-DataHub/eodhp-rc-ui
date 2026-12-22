@@ -238,6 +238,9 @@ export interface WorkspaceSummary {
 export const fetchWorkspaceSummaries = async (token: string): Promise<WorkspaceSummary[]> => {
   const response = await fetch(`${HUB_BASE_URL}/api/accounting/workspaces`, {
     method: 'GET',
+    // The API lets the browser keep this for a few seconds. Skip that copy, so a read just
+    // after a grant shows the new balance.
+    cache: 'no-cache',
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -451,8 +454,10 @@ export const grantCredits = async (
       throw new Error('Only hub admins can grant credits.')
     }
     if (response.status === 409) {
+      // Each opening of the grant dialog has its own id, so a 409 means an earlier attempt from
+      // this dialog was recorded. Granting again under a new id would grant twice.
       throw new Error(
-        'A different grant already used this grant id. Close and reopen the dialog to try again.',
+        "This grant may already have been made. Check the workspace's balance before you grant again.",
       )
     }
     const detail = await extractErrorDetail(response)

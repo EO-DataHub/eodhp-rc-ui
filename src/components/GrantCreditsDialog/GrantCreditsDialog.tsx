@@ -4,7 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import { Callout } from '@/components/Callout/Callout'
-import { CreditGrant, fetchWorkspaceSummaries, grantCredits } from '@/services/accountingService'
+import {
+  CreditGrant,
+  fetchWorkspaceSummaries,
+  grantCredits,
+  WorkspaceSummary,
+} from '@/services/accountingService'
 import { formatCredits, parseCredits } from '@/pages/HubUsagePage/hubRanking'
 import { HUB_QUERY_CACHE } from '@/pages/HubUsagePage/hubQueryOptions'
 import styles from './GrantCreditsDialog.module.scss'
@@ -33,6 +38,9 @@ const validAmount = (amount: string) => {
 
 /** Holds a function that closes the open workspace list, or undefined when it is closed. */
 type CloseListRef = React.MutableRefObject<(() => void) | undefined>
+
+/** True while a grant is being sent, so the dialog does not close under it. */
+type GrantPendingRef = React.MutableRefObject<boolean>
 
 const WorkspaceCombobox: React.FC<{
   workspaces: string[]
@@ -146,7 +154,8 @@ const GrantCreditsForm: React.FC<{
   fixedWorkspace?: string
   onClose: () => void
   closeListRef: CloseListRef
-}> = ({ fixedWorkspace, onClose, closeListRef }) => {
+  pendingRef: GrantPendingRef
+}> = ({ fixedWorkspace, onClose, closeListRef, pendingRef }) => {
   const { token, userInfo } = useContext(AuthenticationContext)
   const user = userInfo?.sub
   const queryClient = useQueryClient()
@@ -205,6 +214,14 @@ const GrantCreditsForm: React.FC<{
         `Granted ${formatCredits(parseCredits(grant.credits) ?? 0n)} credits to ${grant.workspace}. ` +
           `New balance: ${newBalance === undefined ? grant.balance : formatCredits(newBalance)}.`,
       )
+      // Show the new balance now, then read the summaries again for the rest.
+      queryClient.setQueriesData<WorkspaceSummary[]>(
+        { queryKey: ['hubWorkspaceSummaries'] },
+        (summaries) =>
+          summaries?.map((ws) =>
+            ws.workspace === grant.workspace ? { ...ws, balance: grant.balance } : ws,
+          ),
+      )
       // Start the refresh before closing, while this query still has an observer.
       const refreshed = queryClient.invalidateQueries({ queryKey: ['hubWorkspaceSummaries'] })
       onClose()
@@ -215,9 +232,18 @@ const GrantCreditsForm: React.FC<{
     },
   })
 
+  // A grant cannot be called back once sent, so the dialog stays open until it settles.
+  useEffect(() => {
+    pendingRef.current = mutation.isPending
+    return () => {
+      pendingRef.current = false
+    }
+  }, [mutation.isPending, pendingRef])
+
   const send = () => {
     if (inFlight.current || !workspace || !isListed(workspace)) return
     inFlight.current = true
+    pendingRef.current = true
     setConfirming(false)
     mutation.mutate({ workspace, credits: amount.trim(), reason: reason.trim() })
   }
@@ -354,7 +380,7 @@ const GrantCreditsForm: React.FC<{
 
       <Flex gap="2" justify="end" mt="4">
         <Dialog.Close>
-          <Button type="button" color="gray" variant="soft">
+          <Button type="button" color="gray" variant="soft" disabled={mutation.isPending}>
             Cancel
           </Button>
         </Dialog.Close>
@@ -372,8 +398,17 @@ export const GrantCreditsDialog: React.FC<GrantCreditsDialogProps> = ({
   workspace,
 }) => {
   const closeListRef: CloseListRef = useRef(undefined)
+  const pendingRef: GrantPendingRef = useRef(false)
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        // Escape, a click outside and Cancel all come here. None may close the dialog while a
+        // grant is being sent; the form closes it itself when the grant succeeds.
+        if (!next && pendingRef.current) return
+        onOpenChange(next)
+      }}
+    >
       <Dialog.Content
         maxWidth="460px"
         onEscapeKeyDown={(event) => {
@@ -393,6 +428,7 @@ export const GrantCreditsDialog: React.FC<GrantCreditsDialogProps> = ({
           fixedWorkspace={workspace}
           onClose={() => onOpenChange(false)}
           closeListRef={closeListRef}
+          pendingRef={pendingRef}
         />
       </Dialog.Content>
     </Dialog.Root>

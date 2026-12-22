@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Theme } from '@radix-ui/themes'
@@ -20,6 +20,7 @@ import {
   workspaceField,
 } from '@/test-data/grantCredits'
 import { HubApi, installHubApi, stubRadixBrowserApis } from '@/test-data/hubUsage'
+import { WorkspaceSummary } from '@/services/accountingService'
 import { GrantCreditsDialog, LARGE_GRANT_THRESHOLD } from './GrantCreditsDialog'
 
 vi.mock('react-toastify', async (importOriginal) => {
@@ -175,7 +176,11 @@ describe('GrantCreditsDialog', () => {
 
   it.each([
     [403, { detail: 'Requires the hub_admin role' }, [/only hub admins can grant credits/i]],
-    [409, { detail: 'Conflict' }, [/different grant/i, /reopen/i]],
+    [
+      409,
+      { detail: 'Conflict' },
+      [/may already have been made/i, /check the workspace's balance/i],
+    ],
   ] as const)(
     'keeps the dialog open and explains a %s refusal of the grant',
     async (status, body, patterns) => {
@@ -201,6 +206,58 @@ describe('GrantCreditsDialog', () => {
     const ids = api.grantRequests().map(api.grantIdOf)
     expect(ids.length).toBeGreaterThanOrEqual(1)
     expect(new Set(ids).size).toBe(1)
+  })
+
+  it('cannot be closed by Cancel, Escape or a click outside while a grant is being sent', async () => {
+    api = installHubApi({ holdGrants: true })
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(api.grantRequests()).toHaveLength(1))
+
+    const cancel = within(dialog()).getByRole('button', { name: 'Cancel' })
+    expect(cancel).toBeDisabled()
+    fireEvent.click(cancel)
+    await user.keyboard('{Escape}')
+    fireEvent.pointerDown(document.body)
+    await settle()
+    expect(dialog()).toBeInTheDocument()
+
+    api.releaseGrants()
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    expect(api.grantRequests()).toHaveLength(1)
+  })
+
+  it('closes on Escape again once a failed grant has settled', async () => {
+    const { user } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    api.failOnce('/api/workspaces/ws-alpha/accounting/grants', 500, {
+      detail: 'Ledger unavailable',
+    })
+    await user.click(grantButton())
+    expect(await within(dialog()).findByText(/Ledger unavailable/)).toBeInTheDocument()
+    expect(within(dialog()).getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+  })
+
+  it('puts the granted balance in the cached summaries even when reading them again fails', async () => {
+    const { user, queryClient } = renderDialog()
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+    const readsBefore = api.summaryReads()
+    api.failOnce('/api/accounting/workspaces', 500, { detail: 'Summaries unavailable' })
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(readsBefore))
+    await settle()
+    const cached = queryClient.getQueriesData<WorkspaceSummary[]>({
+      queryKey: ['hubWorkspaceSummaries'],
+    })
+    expect(cached.length).toBeGreaterThan(0)
+    for (const [, summaries] of cached) {
+      expect(summaries?.find((ws) => ws.workspace === 'ws-alpha')?.balance).toBe('1300')
+    }
   })
 
   it('makes a new grant id when the dialog is closed and opened again', async () => {
