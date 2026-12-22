@@ -238,6 +238,9 @@ export interface WorkspaceSummary {
 export const fetchWorkspaceSummaries = async (token: string): Promise<WorkspaceSummary[]> => {
   const response = await fetch(`${HUB_BASE_URL}/api/accounting/workspaces`, {
     method: 'GET',
+    // The API lets the browser keep this for a few seconds. Skip that copy, so a read just
+    // after a grant shows the new balance.
+    cache: 'no-cache',
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -413,3 +416,53 @@ export const fetchAllAggregatedWorkspaceUsageData = async (
     (pageParams) => fetchWorkspaceUsageData(workspace, token, pageParams),
     params,
   )
+
+export interface CreditGrant {
+  uuid: string
+  workspace: string
+  credits: string
+  reason: string
+  created_by: string
+  occurred_at: string
+  /** The workspace's balance after the grant. */
+  balance: string
+}
+
+// Grants credits to a workspace. Hub admins only. The client picks the grant id, so sending
+// the same grant again (a retry or a double click) grants nothing more.
+export const grantCredits = async (
+  token: string,
+  workspace: string,
+  grantId: string,
+  credits: string,
+  reason: string,
+): Promise<CreditGrant> => {
+  const response = await fetch(
+    `${HUB_BASE_URL}/api/workspaces/${encodeURIComponent(workspace)}/accounting/grants/${encodeURIComponent(grantId)}`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ credits, reason }),
+    },
+  )
+
+  if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error('Only hub admins can grant credits.')
+    }
+    if (response.status === 409) {
+      // Each opening of the grant dialog has its own id, so a 409 means an earlier attempt from
+      // this dialog was recorded. Granting again under a new id would grant twice.
+      throw new Error(
+        "This grant may already have been made. Check the workspace's balance before you grant again.",
+      )
+    }
+    const detail = await extractErrorDetail(response)
+    throw new Error(detail ?? `Failed to grant credits: ${response.status} ${response.statusText}`)
+  }
+
+  return (await response.json()) as CreditGrant
+}

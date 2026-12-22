@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useMemo, useState } from 'react'
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons'
-import { Flex, Text, TextField } from '@radix-ui/themes'
+import { Button, Flex, Text, TextField } from '@radix-ui/themes'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
@@ -10,6 +10,7 @@ import {
   fetchWorkspaceSummaries,
 } from '@/services/accountingService'
 import { Callout } from '@/components/Callout/Callout'
+import { GrantCreditsDialog } from '@/components/GrantCreditsDialog/GrantCreditsDialog'
 import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator'
 import { PageHeading } from '@/components/PageHeading/PageHeading'
 import { HUB_QUERY_CACHE } from './hubQueryOptions'
@@ -36,6 +37,7 @@ export const HubUsagePage: React.FC = () => {
   const { search } = useLocation()
   const [sortColumn, setSortColumn] = useState<SortColumn>('total')
   const [sortDirection, setSortDirection] = useState<SortDirection>('descending')
+  const [grantOpen, setGrantOpen] = useState(false)
 
   const summariesQuery = useQuery({
     queryKey: ['hubWorkspaceSummaries', user],
@@ -130,7 +132,11 @@ export const HubUsagePage: React.FC = () => {
 
   return (
     <Flex direction="column" gap="4" p="4">
-      <PageHeading title="All workspaces" badge="none" />
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <PageHeading title="All workspaces" badge="none" />
+        <Button onClick={() => setGrantOpen(true)}>Grant credits</Button>
+      </Flex>
+      <GrantCreditsDialog open={grantOpen} onOpenChange={setGrantOpen} />
 
       <Flex gap="3" align="center" justify="between" wrap="wrap">
         <PeriodControls

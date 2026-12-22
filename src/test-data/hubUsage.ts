@@ -190,10 +190,20 @@ export const nextPeriodStart = (type: FixturePeriodType, start: Date): Date => {
 }
 
 export interface RecordedRequest {
+  method: string
   path: string
   params: URLSearchParams
   headers: Record<string, string>
+  /** The parsed JSON body, if the request sent one. */
+  body?: unknown
 }
+
+interface GrantBody {
+  credits: string
+  reason: string
+}
+
+const GRANT_PATH = /^\/api\/workspaces\/([^/]+)\/accounting\/grants\/([^/]+)$/
 
 interface FakeResponse {
   ok: boolean
@@ -228,6 +238,8 @@ export interface HubApiOptions {
   holdSkus?: boolean
   /** Leave `GET /accounting/workspaces` unanswered until `releaseWorkspaces()` is called. */
   holdWorkspaces?: boolean
+  /** Leave grant requests unanswered until `releaseGrants()` is called. */
+  holdGrants?: boolean
 }
 
 export const installHubApi = (options: HubApiOptions = {}) => {
@@ -245,7 +257,45 @@ export const installHubApi = (options: HubApiOptions = {}) => {
         releaseHeldWorkspaces = resolve
       })
     : Promise.resolve()
-  const failures = new Map<string, { status: number; body: unknown }>()
+  let releaseHeldGrants: (() => void) | undefined
+  const grantsHeld = options.holdGrants
+    ? new Promise<void>((resolve) => {
+        releaseHeldGrants = resolve
+      })
+    : Promise.resolve()
+  const failures = new Map<string, { status: number; body: unknown; once: boolean }>()
+  // Balances change when credits are granted, so each fake API has its own copy.
+  const summaries = workspaceSummaries.map((summary) => ({ ...summary }))
+  const grants = new Map<string, Record<string, string>>()
+
+  // As the accounting service does: 201 for a new grant, 200 for the same grant again, 409 when
+  // the id already names a different one. The new balance shows in later summaries.
+  const grant = (workspace: string, grantId: string, body: GrantBody) => {
+    const existing = grants.get(grantId)
+    if (existing) {
+      const same =
+        existing.workspace === workspace &&
+        Number(existing.credits) === Number(body.credits) &&
+        existing.reason === body.reason
+      return same
+        ? respond(200, existing)
+        : respond(409, { detail: 'Grant id already used by a different transaction' })
+    }
+    const summary = summaries.find((ws) => ws.workspace === workspace)
+    if (!summary) return respond(404, { detail: `No workspace ${workspace}` })
+    summary.balance = String(Number(summary.balance) + Number(body.credits))
+    const created = {
+      uuid: grantId,
+      workspace,
+      credits: body.credits,
+      reason: body.reason,
+      created_by: 'alice',
+      occurred_at: AS_OF,
+      balance: summary.balance,
+    }
+    grants.set(grantId, created)
+    return respond(201, created)
+  }
 
   const usageRows = (params: URLSearchParams, workspace?: string) => {
     const type = (params.get('time-aggregation') ?? 'month') as FixturePeriodType
@@ -279,36 +329,55 @@ export const installHubApi = (options: HubApiOptions = {}) => {
     return rows as { uuid: string }[]
   }
 
-  const fetchMock = vi.fn((input: unknown, init?: { headers?: Record<string, string> }) => {
-    const url = String(input)
-    const [pathPart, query = ''] = url.split('?')
-    const path = pathPart.replace(/^.*?\/api\//, '/api/')
-    const params = new URLSearchParams(query)
-    requests.push({ path, params, headers: { ...(init?.headers ?? {}) } })
+  const fetchMock = vi.fn(
+    (
+      input: unknown,
+      init?: { method?: string; headers?: Record<string, string>; body?: unknown },
+    ) => {
+      const url = String(input)
+      const [pathPart, query = ''] = url.split('?')
+      const path = pathPart.replace(/^.*?\/api\//, '/api/')
+      const params = new URLSearchParams(query)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+      requests.push({ method, path, params, headers: { ...(init?.headers ?? {}) }, body })
 
-    const failure = [...failures.entries()].find(([prefix]) => path.startsWith(prefix))
-    if (failure) return Promise.resolve(respond(failure[1].status, failure[1].body))
+      const failure = [...failures.entries()].find(([prefix]) => path.startsWith(prefix))
+      if (failure) {
+        if (failure[1].once) failures.delete(failure[0])
+        return Promise.resolve(respond(failure[1].status, failure[1].body))
+      }
 
-    if (path === '/api/accounting/skus') return skusHeld.then(() => respond(200, skus))
-    if (path === '/api/accounting/workspaces') {
-      return workspacesHeld.then(() => respond(200, workspaceSummaries))
-    }
-    if (path === '/api/accounting/usage-data') {
-      return Promise.resolve(respond(200, page(usageRows(params), params)))
-    }
-    const workspaceUsage = path.match(/^\/api\/workspaces\/([^/]+)\/accounting\/usage-data$/)
-    if (workspaceUsage) {
-      return Promise.resolve(respond(200, page(usageRows(params, workspaceUsage[1]), params)))
-    }
-    const balance = path.match(/^\/api\/workspaces\/([^/]+)\/accounting\/balance$/)
-    if (balance) {
-      const summary = workspaceSummaries.find((ws) => ws.workspace === balance[1])
-      return Promise.resolve(
-        respond(200, { workspace: balance[1], balance: summary?.balance ?? '0', as_of: AS_OF }),
-      )
-    }
-    return Promise.resolve(respond(404, { detail: `No fixture for ${path}` }))
-  })
+      if (path === '/api/accounting/skus') return skusHeld.then(() => respond(200, skus))
+      if (path === '/api/accounting/workspaces') {
+        return workspacesHeld.then(() =>
+          respond(
+            200,
+            summaries.map((summary) => ({ ...summary })),
+          ),
+        )
+      }
+      const grantPath = path.match(GRANT_PATH)
+      if (grantPath && method === 'PUT') {
+        return grantsHeld.then(() => grant(grantPath[1], grantPath[2], body as GrantBody))
+      }
+      if (path === '/api/accounting/usage-data') {
+        return Promise.resolve(respond(200, page(usageRows(params), params)))
+      }
+      const workspaceUsage = path.match(/^\/api\/workspaces\/([^/]+)\/accounting\/usage-data$/)
+      if (workspaceUsage) {
+        return Promise.resolve(respond(200, page(usageRows(params, workspaceUsage[1]), params)))
+      }
+      const balance = path.match(/^\/api\/workspaces\/([^/]+)\/accounting\/balance$/)
+      if (balance) {
+        const summary = summaries.find((ws) => ws.workspace === balance[1])
+        return Promise.resolve(
+          respond(200, { workspace: balance[1], balance: summary?.balance ?? '0', as_of: AS_OF }),
+        )
+      }
+      return Promise.resolve(respond(404, { detail: `No fixture for ${path}` }))
+    },
+  )
 
   vi.stubGlobal('fetch', fetchMock)
 
@@ -320,8 +389,24 @@ export const installHubApi = (options: HubApiOptions = {}) => {
     requests,
     /** Make every request whose path starts with `pathPrefix` fail with this status and body. */
     fail: (pathPrefix: string, status: number, body: unknown) => {
-      failures.set(pathPrefix, { status, body })
+      failures.set(pathPrefix, { status, body, once: false })
     },
+    /** Make only the next request whose path starts with `pathPrefix` fail. */
+    failOnce: (pathPrefix: string, status: number, body: unknown) => {
+      failures.set(pathPrefix, { status, body, once: true })
+    },
+    /** Every `PUT .../accounting/grants/{id}` request, in order. */
+    grantRequests: () =>
+      requests.filter((request) => request.method === 'PUT' && GRANT_PATH.test(request.path)),
+    /** The grant id in the path of a grant request. */
+    grantIdOf: (request: RecordedRequest) => request.path.match(GRANT_PATH)?.[2],
+    /** How many times `GET /accounting/workspaces` was read. */
+    summaryReads: () =>
+      requests.filter(
+        (request) => request.method === 'GET' && request.path === '/api/accounting/workspaces',
+      ).length,
+    /** Answers the held grant requests. */
+    releaseGrants: () => releaseHeldGrants?.(),
     usageRequests,
     /** Answers the held `GET /accounting/skus` requests. */
     releaseSkus: () => releaseHeldSkus?.(),

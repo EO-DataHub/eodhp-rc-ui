@@ -5,6 +5,7 @@ import {
   fetchAllWorkspaceUsageData,
   fetchWorkspaceSummaries,
   fetchWorkspaceUsageData,
+  grantCredits,
 } from './accountingService'
 
 interface FakeResponse {
@@ -258,6 +259,12 @@ describe('Stage 1: accounting service query strings', () => {
       expect(result).toEqual([summary])
     })
 
+    it("skips the browser's cached copy, so a read just after a grant shows the new balance", async () => {
+      fetchMock.mockResolvedValue(respond(200, [summary]))
+      await fetchWorkspaceSummaries('tok')
+      expect(fetchMock.mock.calls[0][1]?.cache).toBe('no-cache')
+    })
+
     it("throws the API's error detail when the request is refused", async () => {
       fetchMock.mockResolvedValue(respond(403, { detail: 'Requires the hub_admin role' }))
       await expect(fetchWorkspaceSummaries('tok')).rejects.toThrow('Requires the hub_admin role')
@@ -392,5 +399,61 @@ describe('Stage 6: workspace name in the usage path', () => {
     fetchMock.mockResolvedValue(respond(200, []))
     await fetchAllAggregatedWorkspaceUsageData('ws a/b', 'tok', { start: START, end: END })
     expect(callUrl(0)).toContain('/api/workspaces/ws%20a%2Fb/accounting/usage-data?')
+  })
+})
+
+describe('grantCredits', () => {
+  const GRANT_ID = '0b9c1f6e-2a4d-4c8e-9f1a-3d5e7b9c1a2f'
+  const grant = {
+    uuid: GRANT_ID,
+    workspace: 'ws-alpha',
+    credits: '49.5',
+    reason: 'Welcome credits',
+    created_by: 'alice',
+    occurred_at: '2026-11-03T10:00:00Z',
+    balance: '1300',
+  }
+
+  it.each([201, 200])(
+    'puts the amount and reason at the grant id and returns the grant with the new balance (%s)',
+    async (status) => {
+      fetchMock.mockResolvedValue(respond(status, grant))
+      const result = await grantCredits('tok', 'ws-alpha', GRANT_ID, '49.5', 'Welcome credits')
+      expect(callPath(0)).toMatch(
+        new RegExp(`/api/workspaces/ws-alpha/accounting/grants/${GRANT_ID}$`),
+      )
+      const init = fetchMock.mock.calls[0][1]
+      expect(init?.method).toBe('PUT')
+      const headers = init?.headers as Record<string, string>
+      expect(headers.Authorization).toBe('Bearer tok')
+      expect(headers['Content-Type']).toMatch(/application\/json/)
+      expect(JSON.parse(String(init?.body))).toEqual({ credits: '49.5', reason: 'Welcome credits' })
+      expect(result).toEqual(grant)
+    },
+  )
+
+  it.each([
+    [403, { detail: 'Requires the hub_admin role' }, [/only hub admins can grant credits/i]],
+    [
+      409,
+      { detail: 'Conflict' },
+      [/may already have been made/i, /check the workspace's balance/i],
+    ],
+    [500, { detail: 'Ledger unavailable' }, [/Ledger unavailable/]],
+  ] as const)('explains a %s refusal', async (status, body, patterns) => {
+    fetchMock.mockResolvedValue(respond(status, body))
+    const error = await grantCredits('tok', 'ws-alpha', GRANT_ID, '49.5', 'Welcome credits').catch(
+      (caught: Error) => caught,
+    )
+    expect(error).toBeInstanceOf(Error)
+    for (const pattern of patterns) expect((error as Error).message).toMatch(pattern)
+  })
+
+  it('does not suggest reopening the dialog on a 409, since a new grant id would grant again', async () => {
+    fetchMock.mockResolvedValue(respond(409, { detail: 'Conflict' }))
+    const error = await grantCredits('tok', 'ws-alpha', GRANT_ID, '49.5', 'Welcome credits').catch(
+      (caught: Error) => caught,
+    )
+    expect((error as Error).message).not.toMatch(/reopen|try again/i)
   })
 })

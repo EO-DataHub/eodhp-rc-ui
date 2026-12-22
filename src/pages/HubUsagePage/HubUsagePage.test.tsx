@@ -35,6 +35,13 @@ import {
   table,
   totalsRow,
 } from '@/test-data/hubUsagePage'
+import {
+  dialog,
+  fillGrant,
+  grantButton,
+  queryDialog,
+  workspaceField,
+} from '@/test-data/grantCredits'
 
 // With now at Tuesday 3 November 2026, the last complete month is October, and the ranking
 // asks for September (the previous period) through the end of October.
@@ -858,4 +865,38 @@ describe('Stage 8: workspaces with tiny credits', () => {
     expect(rowFor('ws-delta')).toBeUndefined()
     expect(await screen.findByText(/^1 workspace had no usage in this period/)).toBeInTheDocument()
   })
+})
+
+describe('Grant credits on the hub usage page', () => {
+  const grantCreditsButton = () => screen.getByRole('button', { name: /grant credits/i })
+
+  it('opens the Grant credits dialog with no workspace chosen', async () => {
+    const { user } = await openRanking()
+    await user.click(grantCreditsButton())
+    expect(dialog()).toBeInTheDocument()
+    expect(workspaceField()).not.toBeDisabled()
+    expect((workspaceField() as HTMLInputElement).value ?? '').toBe('')
+    for (const name of ['ws-alpha', 'ws-beta', 'ws-gamma']) {
+      expect(dialog()).not.toHaveTextContent(name)
+    }
+  })
+
+  it('shows the new balance in the ranking after a grant, without a reload', async () => {
+    const { user } = await openRanking()
+    expect(cellText('ws-alpha', /^Balance/i)).toBe('1,250.50')
+    await user.click(grantCreditsButton())
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await waitFor(() => expect(cellText('ws-alpha', /^Balance/i)).toBe('1,300.00'))
+  })
+
+  it.each(['/accounting/hub', '/accounting/hub/ws-alpha'])(
+    'shows no Grant credits button at %s to a user who is not a hub admin',
+    async (entry) => {
+      renderHub(entry, { isHubAdmin: false })
+      expect(await screen.findByText('Hub admins only')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /grant credits/i })).not.toBeInTheDocument()
+    },
+  )
 })

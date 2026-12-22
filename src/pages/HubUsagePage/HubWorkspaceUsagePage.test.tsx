@@ -27,6 +27,13 @@ import {
   rowFor,
   table,
 } from '@/test-data/hubUsagePage'
+import {
+  dialog,
+  expectWorkspaceFixed,
+  fillGrant,
+  grantButton,
+  queryDialog,
+} from '@/test-data/grantCredits'
 
 const ALPHA_USAGE = '/api/workspaces/ws-alpha/accounting/usage-data'
 
@@ -376,5 +383,36 @@ describe('Stage 8: period menu on the drill-down', () => {
     )
     expect(location()).toMatch(/^\/accounting\/hub\/ws-alpha\?/)
     expect(periodMenuButton(/^May 2026/)).toBeInTheDocument()
+  })
+})
+
+describe('Grant credits on the hub workspace page', () => {
+  const grantCreditsButton = () => screen.getByRole('button', { name: /grant credits/i })
+  const balanceNow = () => screen.getByText('Balance now').parentElement
+
+  it('opens the Grant credits dialog with this workspace chosen and fixed', async () => {
+    const { user } = await openAlpha()
+    await user.click(grantCreditsButton())
+    expect(dialog()).toHaveTextContent('ws-alpha')
+    expectWorkspaceFixed()
+    await waitFor(() => expect(dialog()).toHaveTextContent('1,250.50'))
+  })
+
+  it('shows the new balance after a grant, without a reload', async () => {
+    const { user } = await openAlpha()
+    await waitFor(() => expect(balanceNow()).toHaveTextContent('1,250.50'))
+    await user.click(grantCreditsButton())
+    await fillGrant(user, { amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await waitFor(() => expect(balanceNow()).toHaveTextContent('1,300.00'))
+  })
+
+  it('says in the Grant credits dialog when the workspace is not in the workspace list', async () => {
+    const user = userEvent.setup()
+    renderHub('/accounting/hub/ws-unlisted')
+    await waitFor(() => expect(api.summaryReads()).toBeGreaterThan(0))
+    await user.click(grantCreditsButton())
+    await waitFor(() => expect(dialog()).toHaveTextContent(/not in the workspace list/i))
   })
 })
