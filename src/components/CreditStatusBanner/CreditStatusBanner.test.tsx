@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
+import { focusManager } from '@tanstack/react-query'
+import { BALANCE_REFRESH_MS } from '@/hooks/useWorkspaceBalance'
 import { AppLayout } from '@/components/Layout/AppLayout'
 import { CreditsPage } from '@/pages/CreditsPage/CreditsPage'
 import {
@@ -43,6 +45,8 @@ const creditsLinks = () =>
     .filter((link) => (link.getAttribute('href') ?? '').endsWith('/accounting/credits'))
 
 afterEach(() => {
+  vi.useRealTimers()
+  focusManager.setFocused(undefined)
   vi.unstubAllGlobals()
 })
 
@@ -170,5 +174,24 @@ describe('CreditStatusBanner', () => {
     expect(api.callsTo('GET', balancePath('ws-gamma'))).toHaveLength(2)
     expect(linesMatching(GAMMA_MESSAGE)).toHaveLength(1)
     expect(line).toBeInTheDocument()
+  })
+  it('reads the balance again when the window regains focus', async () => {
+    const { api } = renderBanner({ currentWorkspace: 'ws-gamma' })
+    await findLine(GAMMA_MESSAGE)
+    expect(api.callsTo('GET', balancePath('ws-gamma'))).toHaveLength(1)
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    await waitFor(() => expect(api.callsTo('GET', balancePath('ws-gamma'))).toHaveLength(2))
+  })
+
+  it('reads the balance again every few minutes while it stays on screen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { api } = renderBanner({ currentWorkspace: 'ws-gamma' })
+    await findLine(GAMMA_MESSAGE)
+    expect(api.callsTo('GET', balancePath('ws-gamma'))).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(BALANCE_REFRESH_MS))
+    await waitFor(() => expect(api.callsTo('GET', balancePath('ws-gamma'))).toHaveLength(2))
   })
 })

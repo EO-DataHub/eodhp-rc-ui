@@ -223,7 +223,11 @@ const GrantCreditsForm: React.FC<{
           ),
       )
       // Start the refresh before closing, while this query still has an observer.
-      const refreshed = queryClient.invalidateQueries({ queryKey: ['hubWorkspaceSummaries'] })
+      const refreshed = Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['hubWorkspaceSummaries'] }),
+        // The credit status banner and the Credits page read this workspace's balance.
+        queryClient.invalidateQueries({ queryKey: ['CreditBalance', grant.workspace] }),
+      ])
       onClose()
       await refreshed
     },
