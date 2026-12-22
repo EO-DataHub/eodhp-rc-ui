@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  clearAllowanceOverride,
+  CreditBalance,
+  creditStatusMessage,
   fetchAllAggregatedWorkspaceUsageData,
   fetchAllHubUsageData,
   fetchAllWorkspaceUsageData,
+  fetchDefaultAllowance,
   fetchWorkspaceSummaries,
   fetchWorkspaceUsageData,
   grantCredits,
+  setAllowanceOverride,
+  setDefaultAllowance,
 } from './accountingService'
 
 interface FakeResponse {
@@ -455,5 +461,121 @@ describe('grantCredits', () => {
       (caught: Error) => caught,
     )
     expect((error as Error).message).not.toMatch(/reopen|try again/i)
+  })
+})
+
+const balanceResponse = (fields: Partial<CreditBalance> & Record<string, unknown>) =>
+  ({
+    workspace: 'ws-alpha',
+    balance: '-120.456',
+    as_of: '2026-11-03T10:00:00Z',
+    ...fields,
+  }) as CreditBalance
+
+describe('Stage 1: credit status message', () => {
+  it('says how much allowance is left, rounded to 2 places, when the workspace is using it', () => {
+    const result = creditStatusMessage(
+      balanceResponse({ allowance: '500', allowance_source: 'default', status: 'in_allowance' }),
+    )
+    expect(result).toEqual({
+      type: 'warning',
+      message:
+        'ws-alpha has run out of credits. It has 379.54 credits of allowance left. Top up to keep working.',
+    })
+  })
+
+  it('says the workspace is using its allowance, with no number, when the allowance is unlimited', () => {
+    const result = creditStatusMessage(
+      balanceResponse({ allowance: null, allowance_source: 'override', status: 'in_allowance' }),
+    )
+    expect(result?.type).toBe('warning')
+    expect(result?.message).toMatch(/^ws-alpha .*is using its allowance/i)
+    expect(result?.message).not.toMatch(/\d/)
+  })
+
+  it('gives an error when the workspace is past its allowance', () => {
+    const result = creditStatusMessage(
+      balanceResponse({ balance: '-900', allowance: '250', status: 'overdrawn' }),
+    )
+    expect(result).toEqual({
+      type: 'error',
+      message: 'ws-alpha is past its credit allowance. Top up to keep working.',
+    })
+  })
+
+  it.each([
+    ['in credit', balanceResponse({ balance: '10', allowance: '500', status: 'in_credit' })],
+    ['an unknown status', balanceResponse({ allowance: '500', status: 'suspended' })],
+    ['no status', balanceResponse({})],
+  ])('gives no message for %s', (_case, balance) => {
+    expect(creditStatusMessage(balance)).toBeFalsy()
+  })
+})
+
+describe('Stage 2: default allowance query', () => {
+  it('reads GET /accounting/allowance/default with the token', async () => {
+    fetchMock.mockResolvedValue(respond(200, { allowance: '500' }))
+    const result = await fetchDefaultAllowance('tok')
+    expect(callUrl(0)).toMatch(/\/api\/accounting\/allowance\/default$/)
+    const init = fetchMock.mock.calls[0][1]
+    expect(init?.method ?? 'GET').toBe('GET')
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer tok')
+    expect(result).toEqual({ allowance: '500' })
+  })
+
+  it("throws the API's error detail when the request is refused", async () => {
+    fetchMock.mockResolvedValue(respond(403, { detail: 'Requires the hub_admin role' }))
+    await expect(fetchDefaultAllowance('tok')).rejects.toThrow('Requires the hub_admin role')
+  })
+})
+
+describe('Stage 3: allowance changes', () => {
+  const sent = (index = 0) => {
+    const init = fetchMock.mock.calls[index][1]
+    return {
+      method: init?.method,
+      path: callPath(index),
+      params: callParams(index),
+      authorization: (init?.headers as Record<string, string>).Authorization,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    }
+  }
+
+  beforeEach(() => {
+    fetchMock.mockResolvedValue(respond(200, {}))
+  })
+
+  it('sets the default allowance with PUT and a reason', async () => {
+    await setDefaultAllowance('tok', { allowance: '750', reason: 'More headroom' })
+    const request = sent()
+    expect(request.method).toBe('PUT')
+    expect(request.path).toMatch(/\/api\/accounting\/allowance\/default$/)
+    expect(request.authorization).toBe('Bearer tok')
+    expect(Number(request.body.allowance)).toBe(750)
+    expect(request.body.reason).toBe('More headroom')
+  })
+
+  it('sets an override with PUT, an amount and a reason, encoding the workspace name', async () => {
+    await setAllowanceOverride('ws one/x', 'tok', { allowance: '250', reason: 'Trial' })
+    const request = sent()
+    expect(request.method).toBe('PUT')
+    expect(request.path).toMatch(/\/api\/workspaces\/ws%20one%2Fx\/accounting\/allowance$/)
+    expect(request.authorization).toBe('Bearer tok')
+    expect(Number(request.body.allowance)).toBe(250)
+    expect(request.body.reason).toBe('Trial')
+  })
+
+  it('sends a null allowance for an unlimited override', async () => {
+    await setAllowanceOverride('ws-alpha', 'tok', { allowance: null, reason: 'Partner' })
+    expect(sent().body).toEqual({ allowance: null, reason: 'Partner' })
+  })
+
+  it('removes an override with DELETE and the reason as a query parameter', async () => {
+    await clearAllowanceOverride('ws one/x', 'tok', { reason: 'Back to default' })
+    const request = sent()
+    expect(request.method).toBe('DELETE')
+    expect(request.path).toMatch(/\/api\/workspaces\/ws%20one%2Fx\/accounting\/allowance$/)
+    expect(request.params.get('reason')).toBe('Back to default')
+    expect(request.authorization).toBe('Bearer tok')
   })
 })

@@ -3,8 +3,9 @@ import { Badge, Button, Flex, Table, Text } from '@radix-ui/themes'
 import { useQuery } from '@tanstack/react-query'
 import { AuthenticationContext } from '@/context/AuthenticationContext'
 import {
+  CreditBalance,
+  creditStatusMessage,
   fetchPricingPolicy,
-  fetchWorkspaceBalance,
   fetchWorkspaceLedger,
 } from '@/services/accountingService'
 import { Callout } from '@/components/Callout/Callout'
@@ -12,6 +13,7 @@ import { LoadingIndicator } from '@/components/LoadingIndicator/LoadingIndicator
 import { PageHeading } from '@/components/PageHeading/PageHeading'
 import { PageSelector } from '@/components/Pagination/PageSelector/PageSelector'
 import { useSkusBySku } from '@/hooks/useSkusBySku'
+import { useWorkspaceBalance } from '@/hooks/useWorkspaceBalance'
 import { convertDateToLocalString, formatDateToDDMMYEAR } from '@/library/dateUtils'
 import { REQUESTER_PAYS_DELAY_HOURS } from '@/components/RequesterPays/RequesterPays'
 import styles from './CreditsPage.module.scss'
@@ -20,6 +22,24 @@ const RECENT_GRANTS_COUNT = 5
 const GRANTS_PAGE_SIZE = 10
 const GRANTS_FETCH_LIMIT = 100
 
+// The allowance line, or null when the service does not report an allowance yet.
+const allowanceText = ({ allowance, allowance_source }: CreditBalance): string | null => {
+  if (allowance === undefined) return null
+  const amount =
+    allowance === null
+      ? 'Unlimited'
+      : Number.isNaN(Number(allowance))
+        ? allowance
+        : `${Number(allowance).toFixed(2)} credits`
+  const source =
+    allowance_source === 'override'
+      ? ' (set for this workspace)'
+      : allowance_source === 'default'
+        ? ' (default)'
+        : ''
+  return `Allowance: ${amount}${source}`
+}
+
 export const CreditsPage: React.FC = () => {
   const { token, currentWorkspace, userInfo } = useContext(AuthenticationContext)
 
@@ -27,12 +47,7 @@ export const CreditsPage: React.FC = () => {
     data: creditBalance,
     isLoading: isBalanceLoading,
     error: balanceError,
-  } = useQuery({
-    queryKey: ['CreditBalance', currentWorkspace, userInfo?.sub],
-    queryFn: () => fetchWorkspaceBalance(currentWorkspace!, token!),
-    refetchOnWindowFocus: false,
-    enabled: Boolean(token && currentWorkspace),
-  })
+  } = useWorkspaceBalance()
 
   const {
     data: pricingPolicy,
@@ -80,6 +95,8 @@ export const CreditsPage: React.FC = () => {
   const balance = creditBalance ? Number(creditBalance.balance) : null
   const hasValidBalance = balance !== null && !Number.isNaN(balance)
   const isNegative = hasValidBalance && balance < 0
+  const statusMessage = creditBalance ? creditStatusMessage(creditBalance) : null
+  const allowanceLine = creditBalance ? allowanceText(creditBalance) : null
 
   const formatUnitsPerCredit = (creditsPerUnit: string) => {
     const rate = Number(creditsPerUnit)
@@ -120,7 +137,11 @@ export const CreditsPage: React.FC = () => {
 
         {creditBalance && hasValidBalance && (
           <>
-            {isNegative && (
+            {statusMessage && <Callout type={statusMessage.type} message={statusMessage.message} />}
+
+            {/* A status message already covers a negative balance. Without one (no status, or a
+                status this page does not know) warn about the negative balance instead. */}
+            {!statusMessage && isNegative && (
               <Callout
                 type="warning"
                 message="This workspace's balance is negative — new activity may be blocked until it is topped up."
@@ -142,6 +163,8 @@ export const CreditsPage: React.FC = () => {
                 )}
               </Flex>
             </Flex>
+
+            {allowanceLine && <Text size="2">{allowanceLine}</Text>}
 
             <Text size="1" color="gray">
               As of {formatDateToDDMMYEAR(creditBalance.as_of)}
