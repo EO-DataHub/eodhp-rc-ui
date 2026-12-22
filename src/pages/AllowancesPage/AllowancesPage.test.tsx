@@ -82,7 +82,7 @@ const chooseStatus = async (user: User, label: string) => {
   await user.click(await screen.findByRole('option', { name: label }))
 }
 
-describe('Stage 2: workspace allowances access', () => {
+describe('AllowancesPage access', () => {
   it('tells a user who is not a hub admin that the page is for hub admins only, and sends no request', async () => {
     const api = installCreditApi()
     renderHub(PAGE, { isHubAdmin: false })
@@ -92,7 +92,7 @@ describe('Stage 2: workspace allowances access', () => {
   })
 })
 
-describe('Stage 2: workspace allowances list', () => {
+describe('AllowancesPage list', () => {
   it('lists every workspace with its account, balance, allowance, status and status since', async () => {
     const { api } = await openAllowances()
     expect(api.callsTo('GET', WORKSPACES).length).toBeGreaterThan(0)
@@ -313,7 +313,7 @@ const DIALOGS: Record<string, DialogCase> = {
 
 const mutations = (api: CreditApi) => api.calls.filter((call) => call.method !== 'GET')
 
-describe('Stage 3: changing allowances', () => {
+describe('AllowancesPage allowance changes', () => {
   it.each<[string, string | undefined, string]>([
     ['change default', '-5', 'More headroom'],
     ['change default', '', 'More headroom'],

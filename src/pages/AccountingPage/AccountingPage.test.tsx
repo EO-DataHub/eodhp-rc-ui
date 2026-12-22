@@ -46,7 +46,7 @@ describe('Stage 1: Accounting sidebar All workspaces link', () => {
   })
 })
 
-describe('Stage 2: Accounting sidebar Workspace allowances link', () => {
+describe('Accounting sidebar Workspace allowances link', () => {
   it('shows a hub admin a Workspace allowances link to /accounting/allowances', () => {
     renderSidebar(true)
     const nav = screen.getByRole('navigation', { name: 'Accounting' })

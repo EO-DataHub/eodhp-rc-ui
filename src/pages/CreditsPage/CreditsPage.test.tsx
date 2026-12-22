@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Stage 1: Credits page allowance and status', () => {
+describe('CreditsPage allowance and status', () => {
   it.each([
     ['the default allowance', 'ws-beta', /allowance\D*500(\.00)?\b.*default/i],
     [
@@ -72,20 +72,18 @@ describe('Stage 1: Credits page allowance and status', () => {
     expect(screen.queryByText(OLD_NEGATIVE_CALLOUT)).not.toBeInTheDocument()
   })
 
-  it('falls back to the negative-balance callout when the status is missing', async () => {
-    await openCredits('ws-gamma', withoutCreditStatus(allowanceSummaries))
-    await waitFor(() => expect(screen.getByText(OLD_NEGATIVE_CALLOUT)).toBeInTheDocument())
-    expect(linesMatching(ANY_STATUS_MESSAGE)).toHaveLength(0)
-  })
-
   it.each([
-    ['a status this page does not know', 'suspended'],
-    ['a null status', null],
-  ])('falls back to the negative-balance callout for %s', async (_case, status) => {
-    await openCredits(
-      'ws-gamma',
-      withRow(allowanceSummaries, 'ws-gamma', { status: status as string | undefined }),
-    )
+    ['a missing status', withoutCreditStatus(allowanceSummaries)],
+    [
+      'a status this page does not know',
+      withRow(allowanceSummaries, 'ws-gamma', { status: 'suspended' }),
+    ],
+    [
+      'a null status',
+      withRow(allowanceSummaries, 'ws-gamma', { status: null as unknown as undefined }),
+    ],
+  ])('falls back to the negative-balance callout for %s', async (_case, summaries) => {
+    await openCredits('ws-gamma', summaries)
     await waitFor(() => expect(screen.getByText(OLD_NEGATIVE_CALLOUT)).toBeInTheDocument())
     expect(linesMatching(ANY_STATUS_MESSAGE)).toHaveLength(0)
   })

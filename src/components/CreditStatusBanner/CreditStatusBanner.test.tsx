@@ -46,20 +46,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('Stage 1: workspace credit status banner', () => {
-  it('warns that the workspace has run out of credits, with the allowance left and a link to Credits', async () => {
-    renderBanner({ currentWorkspace: 'ws-beta' })
-    const line = await findLine(BETA_MESSAGE)
-    expect(accentColorOf(line)).toMatch(/orange|amber|yellow/)
-    expect(creditsLinks()).toHaveLength(1)
-  })
-
-  it('shows an error with a link to Credits when the workspace is past its allowance', async () => {
-    renderBanner({ currentWorkspace: 'ws-gamma' })
-    const line = await findLine(GAMMA_MESSAGE)
-    expect(accentColorOf(line)).toMatch(/red|tomato|ruby/)
-    expect(creditsLinks()).toHaveLength(1)
-  })
+describe('CreditStatusBanner', () => {
+  it.each([
+    ['has run out of credits', 'ws-beta', BETA_MESSAGE, /orange|amber|yellow/],
+    ['is past its allowance', 'ws-gamma', GAMMA_MESSAGE, /red|tomato|ruby/],
+  ])(
+    'shows a coloured message with a link to Credits when the workspace %s',
+    async (_case, workspace, message, colour) => {
+      renderBanner({ currentWorkspace: workspace })
+      const line = await findLine(message)
+      expect(accentColorOf(line)).toMatch(colour)
+      expect(creditsLinks()).toHaveLength(1)
+    },
+  )
 
   it('says the workspace is using its allowance, with no number, when the allowance is unlimited', async () => {
     renderBanner({ currentWorkspace: 'ws-delta' })
