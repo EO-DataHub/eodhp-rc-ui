@@ -28,10 +28,55 @@ const extractErrorDetail = async (response: Response): Promise<string | undefine
   }
 }
 
-export interface CreditBalance {
+export type CreditStatus = 'in_credit' | 'in_allowance' | 'overdrawn'
+
+export type AllowanceSource = 'default' | 'override'
+
+// Fields added by accounting-service's credit status work. Older deployments leave them out,
+// so every one is optional. `allowance: null` means unlimited; `status` is typed loosely so an
+// unknown value from a newer service is not mistaken for a known one.
+export interface CreditStatusFields {
+  allowance?: string | null
+  allowance_source?: AllowanceSource
+  status?: CreditStatus | (string & {})
+  status_since?: string | null
+}
+
+export interface CreditBalance extends CreditStatusFields {
   workspace: string
   balance: string
   as_of: string
+}
+
+export interface CreditStatusMessage {
+  type: 'warning' | 'error'
+  message: string
+}
+
+// The message to show for a workspace's credit status, or null when there is nothing to say
+// (in credit, an unknown status, or a service that does not report status yet).
+export const creditStatusMessage = (balance: CreditBalance): CreditStatusMessage | null => {
+  const { workspace, status } = balance
+  if (status === 'overdrawn') {
+    return {
+      type: 'error',
+      message: `${workspace} is past its credit allowance. Top up to keep working.`,
+    }
+  }
+  if (status !== 'in_allowance') return null
+
+  const allowance = balance.allowance
+  const left = allowance == null ? NaN : Number(balance.balance) + Number(allowance)
+  if (allowance === null || Number.isNaN(left)) {
+    return {
+      type: 'warning',
+      message: `${workspace} has run out of credits and is using its allowance. Top up to keep working.`,
+    }
+  }
+  return {
+    type: 'warning',
+    message: `${workspace} has run out of credits. It has ${Math.max(left, 0).toFixed(2)} credits of allowance left. Top up to keep working.`,
+  }
 }
 
 export const fetchWorkspaceBalance = async (
@@ -40,6 +85,9 @@ export const fetchWorkspaceBalance = async (
 ): Promise<CreditBalance> => {
   const response = await fetch(`${HUB_BASE_URL}/api/workspaces/${workspace}/accounting/balance`, {
     method: 'GET',
+    // Skips the browser's HTTP cache (the service allows 5 s): after a hub admin changes an
+    // allowance, a cached answer would show the old values. React Query caches this anyway.
+    cache: 'no-cache',
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -223,7 +271,7 @@ export const fetchHubUsageData = async (
   params: FetchUsageDataParams = {},
 ): Promise<BillingEvent[]> => fetchUsageData('/api/accounting/usage-data', token, params)
 
-export interface WorkspaceSummary {
+export interface WorkspaceSummary extends CreditStatusFields {
   workspace: string
   account: string | null
   category: string
@@ -239,7 +287,7 @@ export const fetchWorkspaceSummaries = async (token: string): Promise<WorkspaceS
   const response = await fetch(`${HUB_BASE_URL}/api/accounting/workspaces`, {
     method: 'GET',
     // The API lets the browser keep this for a few seconds. Skip that copy, so a read just
-    // after a grant shows the new balance.
+    // after a grant or an allowance change shows the new values.
     cache: 'no-cache',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -261,6 +309,98 @@ export const fetchWorkspaceSummaries = async (token: string): Promise<WorkspaceS
 
   return summaries as WorkspaceSummary[]
 }
+
+export interface DefaultAllowance {
+  allowance: string
+}
+
+// The allowance every workspace gets unless it has an override. Hub admins only.
+export const fetchDefaultAllowance = async (token: string): Promise<DefaultAllowance> => {
+  const response = await fetch(`${HUB_BASE_URL}/api/accounting/allowance/default`, {
+    method: 'GET',
+    // Skips the browser's HTTP cache (the service allows 5 s): after a hub admin changes an
+    // allowance, a cached answer would show the old values. React Query caches this anyway.
+    cache: 'no-cache',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+
+  if (!response.ok) {
+    const detail = await extractErrorDetail(response)
+    throw new Error(
+      detail ?? `Failed to fetch default allowance: ${response.status} ${response.statusText}`,
+    )
+  }
+
+  return (await response.json()) as DefaultAllowance
+}
+
+const sendAllowanceChange = async (
+  url: string,
+  method: 'PUT' | 'DELETE',
+  token: string,
+  body: unknown,
+  failure: string,
+): Promise<void> => {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  })
+
+  if (!response.ok) {
+    const detail = await extractErrorDetail(response)
+    throw new Error(detail ?? `${failure}: ${response.status} ${response.statusText}`)
+  }
+}
+
+const allowanceUrl = (workspace: string) =>
+  `${HUB_BASE_URL}/api/workspaces/${encodeURIComponent(workspace)}/accounting/allowance`
+
+// Sets the default allowance. Hub admins only; it cannot be unlimited.
+export const setDefaultAllowance = (
+  token: string,
+  change: { allowance: string; reason: string },
+): Promise<void> =>
+  sendAllowanceChange(
+    `${HUB_BASE_URL}/api/accounting/allowance/default`,
+    'PUT',
+    token,
+    change,
+    'Failed to set default allowance',
+  )
+
+// Sets a workspace's own allowance. `null` is unlimited. Hub admins only.
+export const setAllowanceOverride = (
+  workspace: string,
+  token: string,
+  change: { allowance: string | null; reason: string },
+): Promise<void> =>
+  sendAllowanceChange(
+    allowanceUrl(workspace),
+    'PUT',
+    token,
+    change,
+    'Failed to set allowance override',
+  )
+
+// Removes a workspace's own allowance so it uses the default again. Hub admins only.
+export const clearAllowanceOverride = (
+  workspace: string,
+  token: string,
+  { reason }: { reason: string },
+): Promise<void> =>
+  sendAllowanceChange(
+    `${allowanceUrl(workspace)}?${new URLSearchParams({ reason }).toString()}`,
+    'DELETE',
+    token,
+    undefined,
+    'Failed to remove allowance override',
+  )
 
 export interface LedgerTransaction {
   uuid: string

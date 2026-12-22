@@ -45,3 +45,20 @@ describe('Stage 1: Accounting sidebar All workspaces link', () => {
     expect(hrefs.filter((href) => href?.startsWith('/accounting/hub'))).toEqual(['/accounting/hub'])
   })
 })
+
+describe('Accounting sidebar Workspace allowances link', () => {
+  it('shows a hub admin a Workspace allowances link to /accounting/allowances', () => {
+    renderSidebar(true)
+    const nav = screen.getByRole('navigation', { name: 'Accounting' })
+    const link = within(nav).getByRole('link', { name: 'Workspace allowances' })
+    expect(link).toHaveAttribute('href', '/accounting/allowances')
+  })
+
+  it('does not show the link to a user who is not a hub admin', () => {
+    renderSidebar(false)
+    const nav = screen.getByRole('navigation', { name: 'Accounting' })
+    expect(
+      within(nav).queryByRole('link', { name: 'Workspace allowances' }),
+    ).not.toBeInTheDocument()
+  })
+})

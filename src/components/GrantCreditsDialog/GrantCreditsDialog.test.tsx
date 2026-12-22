@@ -241,6 +241,19 @@ describe('GrantCreditsDialog', () => {
     await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
   })
 
+  it("reads the granted workspace's balance again, so the credit status banner updates", async () => {
+    const { user, queryClient } = renderDialog()
+    const granted = ['CreditBalance', 'ws-alpha', 'user-sub']
+    const other = ['CreditBalance', 'ws-beta', 'user-sub']
+    queryClient.setQueryData(granted, { balance: '-600' })
+    queryClient.setQueryData(other, { balance: '-600' })
+    await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
+    await user.click(grantButton())
+    await waitFor(() => expect(queryDialog()).not.toBeInTheDocument())
+    await waitFor(() => expect(queryClient.getQueryState(granted)?.isInvalidated).toBe(true))
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false)
+  })
+
   it('puts the granted balance in the cached summaries even when reading them again fails', async () => {
     const { user, queryClient } = renderDialog()
     await fillGrant(user, { workspace: 'ws-alpha', amount: '49.5', reason: 'Top up' })
