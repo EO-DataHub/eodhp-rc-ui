@@ -43,10 +43,7 @@ export const runPanelBadgeText = ({
   const lastRun = visitJobs.at(-1)
   // After a run of the chosen workflow, or with jobs still running once the process is cleared
   if (lastRun && (!process || process.id === lastRun.workflowId)) {
-    const counts = countStartedJobs(
-      jobs,
-      visitJobs.map((job) => job.jobId),
-    )
+    const counts = countStartedJobs(jobs, visitJobs)
     if (process !== undefined || counts.running > 0) {
       return `${process?.properties.title ?? lastRun.workflowTitle} · ${startedJobCountsText(counts)}`
     }
@@ -59,5 +56,7 @@ export const runPanelBadgeText = ({
   }
   // The same default as the run form: a single item
   const runSource = source ?? 'item'
-  return `${title} · ${sourceText(runSource, pinnedCount, !!item)}`
+  // As in the run form, an item from a dataset the workflow does not run on is left out
+  const hasItem = !!item && processAppliesTo(process, item.collection)
+  return `${title} · ${sourceText(runSource, pinnedCount, hasItem)}`
 }

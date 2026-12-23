@@ -35,13 +35,14 @@ export const ItemPanel: React.FC<ItemPanelProps> = ({ collection }) => {
     }
   }, [collection, pinnedItems])
 
+  // A pinned item keeps its own collection: it can come from another collection than the one
+  // open in the finder, such as a workflow output pinned from the run panel
   const itemWithCollectionContext = useMemo(() => {
     if (!infoPanelItem || !collection) return infoPanelItem
-    const x = {
+    return {
       ...infoPanelItem,
-      collectionRef: collection,
+      collectionRef: infoPanelItem.collectionRef ?? collection,
     }
-    return x
   }, [infoPanelItem, collection])
 
   const isLicenseProprietary = isCollectionPurchasable(collection)
@@ -108,7 +109,7 @@ export const ItemPanel: React.FC<ItemPanelProps> = ({ collection }) => {
         {secondaryPanel === 'item-info' && itemWithCollectionContext && (
           <ItemInfoPanel
             item={itemWithCollectionContext}
-            isUserItem={isUserCollection}
+            isUserItem={itemWithCollectionContext.isUserCollection ?? isUserCollection}
             onClose={closeSecondaryPanel}
           />
         )}

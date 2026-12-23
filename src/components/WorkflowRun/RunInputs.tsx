@@ -6,6 +6,7 @@ import {
   getUserInputs,
   hasAreaInput,
   inputLabel,
+  isAreaRequired,
   isDateInput,
   isDateRangeInput,
   isRequiredInput,
@@ -21,6 +22,7 @@ export const RunInputs: React.FC<{ run: WorkflowRun }> = ({ run }) => {
   const { inputs, values, setValue, hubValueText, aoi: area, includeAoi, setIncludeAoi } = run
   const hubInputs = getHubInputs(inputs)
   const userInputs = getUserInputs(inputs)
+  const areaRequired = isAreaRequired(inputs)
 
   return (
     <Flex direction="column" gap="4">
@@ -61,15 +63,18 @@ export const RunInputs: React.FC<{ run: WorkflowRun }> = ({ run }) => {
             <>
               {!includeAoi && (
                 <Text size="1" color="gray">
-                  Runs on the full scene.
+                  {areaRequired
+                    ? 'This workflow needs an area. Tick the box to include yours.'
+                    : 'Runs on the full scene.'}
                 </Text>
               )}
               <AreaPreview area={area} />
             </>
           ) : (
             <Text size="1" color="gray">
-              Draw an area on the map to run on just that area. Without one, it runs on the full
-              scene.
+              {areaRequired
+                ? 'This workflow needs an area. Draw one on the map to continue.'
+                : 'Draw an area on the map to run on just that area. Without one, it runs on the full scene.'}
             </Text>
           )}
         </Flex>
